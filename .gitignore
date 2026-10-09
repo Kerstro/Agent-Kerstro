@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+workspace/*
+!workspace/.gitkeep
+memory.txt
+action_log.jsonl
+.trillion-heartbeat.json

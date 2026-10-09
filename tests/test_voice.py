@@ -1,0 +1,162 @@
+import queue
+import sys
+import threading
+import time
+import types
+import unittest
+from unittest.mock import Mock, patch
+
+import numpy as np
+
+from speech import SpeechOutput
+from voice import VoiceController
+
+
+class FakeStream:
+    def __init__(self, *, callback, **_kwargs):
+        self.callback = callback
+        self.stopped = False
+        self.closed = False
+
+    def start(self):
+        self.callback(np.ones((800, 1), dtype=np.float32), 800, None, None)
+
+    def stop(self):
+        self.stopped = True
+
+    def close(self):
+        self.closed = True
+
+
+class FakeListener:
+    def __init__(self, **kwargs):
+        self.callbacks = kwargs
+        self.started = False
+        self.stopped = False
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+
+class VoiceControllerTests(unittest.TestCase):
+    def setUp(self):
+        self.events = queue.Queue()
+        self.fake_streams = []
+        self.listener = FakeListener()
+        self.key = types.SimpleNamespace(f8="F8", esc="ESC")
+        self.keyboard = types.SimpleNamespace(
+            Key=self.key,
+            Listener=lambda **_kwargs: self.listener,
+        )
+
+        def input_stream(**kwargs):
+            stream = FakeStream(**kwargs)
+            self.fake_streams.append(stream)
+            return stream
+
+        self.sounddevice = types.SimpleNamespace(
+            InputStream=input_stream,
+            stop=Mock(),
+        )
+        self.pynput = types.ModuleType("pynput")
+        self.pynput.keyboard = self.keyboard
+        self.speech = SpeechOutput()
+        self.cancel = Mock()
+        self.controller = None
+        self.modules = {
+            "pynput": self.pynput,
+            "sounddevice": self.sounddevice,
+            "numpy": np,
+        }
+        self.module_patch = patch.dict(sys.modules, self.modules)
+        self.module_patch.start()
+        self.addCleanup(self.module_patch.stop)
+        self.controller = VoiceController(
+            events=self.events,
+            agent_cancel=self.cancel,
+            speech=self.speech,
+            voice_config={
+                "push_to_talk_key": "F8",
+                "sample_rate": 16000,
+                "channels": 1,
+                "stt_model": "tiny.en",
+            },
+        )
+
+    def test_f8_press_release_transcribes_and_emits_text_for_shared_agent(self):
+        observed_audio = []
+
+        class FakeTranscriber:
+            def __init__(self, **_kwargs):
+                pass
+
+            def transcribe(self, audio):
+                observed_audio.append(audio)
+                return "Please remember my favorite color is blue."
+
+        with patch("voice.Transcriber", FakeTranscriber):
+            self.controller._on_press(self.key.f8)
+            self.controller._on_release(self.key.f8)
+            deadline = time.monotonic() + 2
+            events = []
+            while time.monotonic() < deadline:
+                try:
+                    event = self.events.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                events.append(event)
+                if event[0] == "transcript":
+                    break
+
+        self.assertIn(
+            ("transcript", "Please remember my favorite color is blue."), events
+        )
+        self.assertEqual(len(observed_audio), 1)
+        self.assertEqual(observed_audio[0].shape, (800,))
+        self.assertTrue(self.fake_streams[0].stopped)
+        self.assertTrue(self.fake_streams[0].closed)
+
+    def test_first_transcription_shows_model_loading_status(self):
+        class FakeTranscriber:
+            def __init__(self, **_kwargs):
+                pass
+
+            def transcribe(self, _audio):
+                return ""
+
+        with patch("voice.Transcriber", FakeTranscriber):
+            self.controller._transcribe_and_send(np.ones(800, dtype=np.float32))
+
+        statuses = []
+        while not self.events.empty():
+            event, payload = self.events.get_nowait()
+            if event == "status":
+                statuses.append(payload)
+        self.assertTrue(
+            any("Loading local speech model 'tiny.en'" in status for status in statuses)
+        )
+        self.assertIn("Transcribing locally...", statuses)
+
+    def test_push_to_talk_does_not_open_microphone_while_speaking(self):
+        self.speech.speaking.set()
+        self.controller._on_press(self.key.f8)
+        self.controller._on_release(self.key.f8)
+        self.assertEqual(self.fake_streams, [])
+        self.assertFalse(self.controller._recording)
+
+    def test_speech_start_stops_active_capture(self):
+        self.controller._on_press(self.key.f8)
+        stream = self.fake_streams[0]
+        self.speech.on_speech_start()
+        self.assertTrue(self.speech.speaking.is_set() is False)
+        self.assertTrue(self.controller._speech_active.is_set())
+        self.assertTrue(stream.stopped)
+        self.assertTrue(stream.closed)
+        self.assertFalse(self.controller._recording)
+
+
+if __name__ == "__main__":
+    unittest.main()

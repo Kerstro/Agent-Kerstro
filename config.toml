@@ -1,0 +1,66 @@
+[agent]
+name = "Trillion"
+personality = "You are a thoughtful, practical, warm personal AI assistant. Be clear and concise, and be honest about uncertainty."
+
+[provider]
+# Choose "gemini" or "ollama".
+name = "gemini"
+model = "gemini-3.5-flash-lite"
+
+[provider.ollama]
+base_url = "http://localhost:11434"
+
+[generation]
+temperature = 0.7
+max_tool_rounds = 8
+
+[paths]
+workspace = "workspace"
+memory = "memory.txt"
+heartbeat_state = ".trillion-heartbeat.json"
+action_log = "action_log.jsonl"
+
+[memory]
+max_facts_in_prompt = 6
+
+[tools]
+max_new_file_bytes = 1000000
+max_csv_rows = 100000
+max_csv_columns = 100
+max_memory_fact_chars = 500
+
+[voice]
+enabled = true
+push_to_talk_key = "F8"
+sample_rate = 16000
+channels = 1
+stt_model = "base.en"
+stt_device = "cpu"
+stt_compute_type = "int8"
+
+[tts]
+# Choose "windows" or "elevenlabs". ElevenLabs falls back to Windows speech.
+provider = "elevenlabs"
+elevenlabs_voice_id = "D11AWvkESE7DJwqIVi7L"
+elevenlabs_model = "eleven_flash_v2_5"
+
+[rails]
+approval_timeout_seconds = 60
+# Add tool names here to require confirmation even when their code is safe_to_run.
+confirmation_required_tools = []
+
+[heartbeat]
+enabled = false
+poll_interval_seconds = 5
+presence_timeout_seconds = 120
+quiet_hours_start = "22:00"
+quiet_hours_end = "07:00"
+
+# Heartbeat tasks make scheduled requests through the shared Agent.turn core.
+# Leave this list empty for quiet-by-default behavior. Example:
+#
+# [[heartbeat.tasks]]
+# id = "morning-brief"
+# interval_seconds = 86400
+# prompt = "Give me a short daily planning prompt."
+tasks = []

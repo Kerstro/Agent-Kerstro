@@ -40,10 +40,10 @@ class VoiceController:
         self.speech = speech
         self.sample_rate = int(voice_config.get("sample_rate", 16000))
         self.channels = int(voice_config.get("channels", 1))
-        self.key_name = str(voice_config.get("push_to_talk_key", "F8")).upper()
-        if self.key_name != "F8":
+        self.key_name = str(voice_config.get("push_to_talk_key", "RIGHT_CTRL")).upper()
+        if self.key_name != "RIGHT_CTRL":
             raise VoiceError(
-                "This Windows build currently supports F8 as the push-to-talk key."
+                "This Windows build currently supports RIGHT_CTRL as the push-to-talk key."
             )
         self.model_name = str(voice_config.get("stt_model", "base.en"))
         self.device = str(voice_config.get("stt_device", "cpu"))
@@ -111,7 +111,7 @@ class VoiceController:
                 self.events.put(("voice_error", f"Speech could not stop cleanly: {exc}"))
             self.events.put(("status", "Interrupted the current turn or speech."))
             return
-        if key != self._keyboard.Key.f8:
+        if key != self._keyboard.Key.ctrl_r:
             return
         with self._capture_lock:
             if self._pressed:
@@ -130,7 +130,7 @@ class VoiceController:
                 )
                 self._stream.start()
                 self._recording = True
-                self.events.put(("status", "Listening... release F8 to send."))
+                self.events.put(("status", "Listening... release right Ctrl to send."))
             except Exception as exc:
                 self._recording = False
                 self._pressed = False
@@ -149,7 +149,7 @@ class VoiceController:
                 self.events.put(("voice_error", f"Microphone could not start: {exc}"))
 
     def _on_release(self, key: Any) -> None:
-        if key != self._keyboard.Key.f8:
+        if key != self._keyboard.Key.ctrl_r:
             return
         with self._capture_lock:
             if not self._pressed:

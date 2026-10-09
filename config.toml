@@ -31,7 +31,7 @@ max_memory_fact_chars = 500
 
 [voice]
 enabled = true
-push_to_talk_key = "F8"
+push_to_talk_key = "RIGHT_CTRL"
 sample_rate = 16000
 channels = 1
 stt_model = "base.en"
@@ -41,7 +41,7 @@ stt_compute_type = "int8"
 [tts]
 # Choose "windows" or "elevenlabs". ElevenLabs falls back to Windows speech.
 provider = "elevenlabs"
-elevenlabs_voice_id = "D11AWvkESE7DJwqIVi7L"
+elevenlabs_voice_id = "6RMROnAVbAtTUy4ZXZRy"
 elevenlabs_model = "eleven_flash_v2_5"
 
 [rails]

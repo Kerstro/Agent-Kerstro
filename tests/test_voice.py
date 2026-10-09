@@ -46,7 +46,7 @@ class VoiceControllerTests(unittest.TestCase):
         self.events = queue.Queue()
         self.fake_streams = []
         self.listener = FakeListener()
-        self.key = types.SimpleNamespace(f8="F8", esc="ESC")
+        self.key = types.SimpleNamespace(ctrl_r="RIGHT_CTRL", esc="ESC")
         self.keyboard = types.SimpleNamespace(
             Key=self.key,
             Listener=lambda **_kwargs: self.listener,
@@ -79,14 +79,14 @@ class VoiceControllerTests(unittest.TestCase):
             agent_cancel=self.cancel,
             speech=self.speech,
             voice_config={
-                "push_to_talk_key": "F8",
+                "push_to_talk_key": "RIGHT_CTRL",
                 "sample_rate": 16000,
                 "channels": 1,
                 "stt_model": "tiny.en",
             },
         )
 
-    def test_f8_press_release_transcribes_and_emits_text_for_shared_agent(self):
+    def test_right_ctrl_press_release_transcribes_and_emits_text_for_shared_agent(self):
         observed_audio = []
 
         class FakeTranscriber:
@@ -98,8 +98,8 @@ class VoiceControllerTests(unittest.TestCase):
                 return "Please remember my favorite color is blue."
 
         with patch("voice.Transcriber", FakeTranscriber):
-            self.controller._on_press(self.key.f8)
-            self.controller._on_release(self.key.f8)
+            self.controller._on_press(self.key.ctrl_r)
+            self.controller._on_release(self.key.ctrl_r)
             deadline = time.monotonic() + 2
             events = []
             while time.monotonic() < deadline:
@@ -114,6 +114,7 @@ class VoiceControllerTests(unittest.TestCase):
         self.assertIn(
             ("transcript", "Please remember my favorite color is blue."), events
         )
+        self.assertIn(("status", "Listening... release right Ctrl to send."), events)
         self.assertEqual(len(observed_audio), 1)
         self.assertEqual(observed_audio[0].shape, (800,))
         self.assertTrue(self.fake_streams[0].stopped)
@@ -142,13 +143,13 @@ class VoiceControllerTests(unittest.TestCase):
 
     def test_push_to_talk_does_not_open_microphone_while_speaking(self):
         self.speech.speaking.set()
-        self.controller._on_press(self.key.f8)
-        self.controller._on_release(self.key.f8)
+        self.controller._on_press(self.key.ctrl_r)
+        self.controller._on_release(self.key.ctrl_r)
         self.assertEqual(self.fake_streams, [])
         self.assertFalse(self.controller._recording)
 
     def test_speech_start_stops_active_capture(self):
-        self.controller._on_press(self.key.f8)
+        self.controller._on_press(self.key.ctrl_r)
         stream = self.fake_streams[0]
         self.speech.on_speech_start()
         self.assertTrue(self.speech.speaking.is_set() is False)

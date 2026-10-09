@@ -27,7 +27,7 @@ class SpeechOutput:
         self,
         *,
         provider: str = "windows",
-        elevenlabs_voice_id: str = "D11AWvkESE7DJwqIVi7L",
+        elevenlabs_voice_id: str = "6RMROnAVbAtTUy4ZXZRy",
         elevenlabs_model: str = "eleven_flash_v2_5",
         on_notice: Callable[[str], None] | None = None,
     ) -> None:

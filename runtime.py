@@ -125,7 +125,7 @@ class Runtime:
                     provider=tts_config.get("provider", "windows"),
                     elevenlabs_voice_id=os.environ.get("ELEVENLABS_VOICE_ID")
                     or tts_config.get(
-                        "elevenlabs_voice_id", "D11AWvkESE7DJwqIVi7L"
+                        "elevenlabs_voice_id", "6RMROnAVbAtTUy4ZXZRy"
                     ),
                     elevenlabs_model=tts_config.get(
                         "elevenlabs_model", "eleven_flash_v2_5"

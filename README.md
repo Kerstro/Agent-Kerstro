@@ -53,7 +53,7 @@ Text plus voice:
 python voice_main.py
 ```
 
-Hold **F8** while speaking, then release to transcribe and send. Trillion shows
+Hold **right Ctrl** while speaking, then release to transcribe and send. Trillion shows
 the transcript and thinking state, streams the reply through the same agent as
 text chat, and starts speaking each completed sentence. It does not record
 while speaking. Press **Esc** to interrupt current speech or response. Voice

@@ -114,6 +114,7 @@ class VoiceControllerTests(unittest.TestCase):
         self.assertIn(
             ("transcript", "Please remember my favorite color is blue."), events
         )
+        self.assertIn(("status", "Listening... release right Ctrl to send."), events)
         self.assertEqual(len(observed_audio), 1)
         self.assertEqual(observed_audio[0].shape, (800,))
         self.assertTrue(self.fake_streams[0].stopped)
@@ -146,6 +147,21 @@ class VoiceControllerTests(unittest.TestCase):
         self.controller._on_release(self.key.ctrl_r)
         self.assertEqual(self.fake_streams, [])
         self.assertFalse(self.controller._recording)
+
+    def test_f8_remains_available_when_configured(self):
+        controller = VoiceController(
+            events=self.events,
+            agent_cancel=self.cancel,
+            speech=SpeechOutput(),
+            voice_config={"push_to_talk_key": "F8", "stt_model": "tiny.en"},
+        )
+        controller._on_press(self.key.f8)
+        self.assertEqual(len(self.fake_streams), 1)
+        self.assertIn(
+            ("status", "Listening... release F8 to send."),
+            list(self.events.queue),
+        )
+        controller.stop()
 
     def test_speech_start_stops_active_capture(self):
         self.controller._on_press(self.key.ctrl_r)

@@ -40,7 +40,9 @@ class VoiceController:
         self.speech = speech
         self.sample_rate = int(voice_config.get("sample_rate", 16000))
         self.channels = int(voice_config.get("channels", 1))
-        self.key_name = str(voice_config.get("push_to_talk_key", "F8")).upper()
+        self.key_name = str(
+            voice_config.get("push_to_talk_key", "RIGHT_CTRL")
+        ).upper()
         key_names = {
             "F8": "f8",
             "RIGHT_CTRL": "ctrl_r",
@@ -51,6 +53,9 @@ class VoiceController:
                 "Supported push-to-talk keys are F8 and RIGHT_CTRL."
             )
         self._push_to_talk_key = getattr(self._keyboard.Key, key_attribute)
+        self._push_to_talk_label = (
+            "right Ctrl" if self.key_name == "RIGHT_CTRL" else "F8"
+        )
         self.model_name = str(voice_config.get("stt_model", "base.en"))
         self.device = str(voice_config.get("stt_device", "cpu"))
         self.compute_type = str(voice_config.get("stt_compute_type", "int8"))
@@ -137,7 +142,10 @@ class VoiceController:
                 self._stream.start()
                 self._recording = True
                 self.events.put(
-                    ("status", f"Listening... release {self.key_name} to send.")
+                    (
+                        "status",
+                        f"Listening... release {self._push_to_talk_label} to send.",
+                    )
                 )
             except Exception as exc:
                 self._recording = False

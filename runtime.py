@@ -13,12 +13,22 @@ from pathlib import Path
 from typing import Any
 
 from agent import Agent, TurnCancelled
+from automation import DesktopAutomation
+from email_access import (
+    DailyRecipientCap,
+    EmailAssistant,
+    EmailComposer,
+    GmailAPIProvider,
+    create_draft_provider,
+    create_email_provider,
+)
 from heartbeat import Heartbeat, HeartbeatError
 from providers import ProviderError, stream_reply
 from rails import ApprovalBroker, ApprovalRequest
 from speech import SentenceSpeaker, SpeechError, SpeechOutput
 from tools import ToolRegistry
 from voice import VoiceController, VoiceError
+from vision import create_vision_provider
 
 ROOT = Path(__file__).resolve().parent
 
@@ -63,6 +73,7 @@ class Runtime:
         self._last_activity = time.monotonic()
         self._approval_prompt_shown: set[str] = set()
         self._pending_approval_requests: dict[str, ApprovalRequest] = {}
+        self._run_lock = threading.Lock()
         rails_config = self.config["rails"]
         tool_config = self.config.get("tools", {})
         approval_timeout = int(rails_config["approval_timeout_seconds"])
@@ -73,11 +84,54 @@ class Runtime:
             notify=lambda kind, request: self.events.put((kind, request)),
             action_log=self.action_log,
         )
+        privacy_config = self.config.get("privacy", {})
+        self.vision_provider = create_vision_provider(
+            privacy_config,
+            ollama_base_url=str(self.config["provider"]["ollama"]["base_url"]),
+        )
+        self.automation = DesktopAutomation(
+            approval_broker=self.approvals,
+            action_log=self.action_log,
+            config=self.config.get("automation", {}),
+            vision_provider=self.vision_provider,
+        )
+        email_assistant = EmailAssistant(
+            provider=create_email_provider(privacy_config, root=ROOT),
+            summary_provider=str(privacy_config.get("summarize_with", "ollama")),
+            summary_model=str(privacy_config.get("summary_model", "llama3.2")),
+            ollama_base_url=str(self.config["provider"]["ollama"]["base_url"]),
+            max_results=int(privacy_config.get("max_results", 10)),
+        )
+        email_composer = None
+        if privacy_config.get("enable_email_compose", False):
+            reader = create_email_provider(
+                {
+                    **privacy_config,
+                    "gmail_provider": "api",
+                    "imap_fallback": False,
+                },
+                root=ROOT,
+            )
+            if not isinstance(reader, GmailAPIProvider):
+                raise ValueError("Email sending verification requires the Gmail API reader.")
+            email_composer = EmailComposer(
+                provider=create_draft_provider(privacy_config, root=ROOT),
+                approval_broker=self.approvals,
+                reader=reader,
+                daily_cap=DailyRecipientCap(
+                    path=_configured_path(ROOT, paths["email_recipient_cap"]),
+                    maximum=int(privacy_config.get("daily_recipient_cap", 10)),
+                ),
+                max_recipients=int(privacy_config.get("max_recipients", 10)),
+            )
         self.tools = ToolRegistry(
             workspace=self.workspace,
             memory_path=self.memory_path,
             action_log=self.action_log,
             approval_broker=self.approvals,
+            automation=self.automation,
+            email_assistant=email_assistant,
+            email_composer=email_composer,
             confirmation_required=set(
                 rails_config.get("confirmation_required_tools", [])
             ),
@@ -118,6 +172,7 @@ class Runtime:
         )
         self.speech: SpeechOutput | None = None
         self.voice: Any = None
+        self._stop_listener: Any = None
         if enable_voice and self.config.get("voice", {}).get("enabled", True):
             tts_config = self.config.get("tts", {})
             try:
@@ -166,6 +221,7 @@ class Runtime:
             f"{self.config['agent']['name']} is ready. "
             "Type /help for controls; /exit quits."
         )
+        self._start_stop_hotkey()
         if self.voice:
             try:
                 self.voice.start()
@@ -227,6 +283,11 @@ class Runtime:
         except KeyboardInterrupt:
             print("\nStopping Trillion...")
         finally:
+            if self._stop_listener is not None:
+                try:
+                    self._stop_listener.stop()
+                except Exception as exc:
+                    print(f"Stop hotkey shutdown had an error: {exc}", file=sys.stderr)
             if self.voice:
                 try:
                     self.voice.stop()
@@ -237,6 +298,24 @@ class Runtime:
             finally:
                 self.agent.cancel()
         print("Goodbye.")
+
+    def _start_stop_hotkey(self) -> None:
+        try:
+            from pynput import keyboard
+        except ImportError:
+            self.events.put(
+                ("status", "Global Pause hotkey is unavailable; use /stop.")
+            )
+            return
+
+        def on_press(key: Any) -> None:
+            if key == keyboard.Key.pause:
+                self.agent.cancel()
+                self.automation.stop()
+                self.events.put(("status", "Stopped the active turn and desktop task."))
+
+        self._stop_listener = keyboard.Listener(on_press=on_press)
+        self._stop_listener.start()
 
     def _read_input(self) -> None:
         while True:
@@ -259,10 +338,18 @@ class Runtime:
         if lowered == "/help":
             print(
                 "\nCommands: /help, /pause, /resume, /dismiss ID, "
-                "/approve ID, /deny ID, /exit"
+                "/approve ID, /deny ID, /stop, /exit"
             )
             if self.voice:
-                print("Voice: hold F8 to speak; release to send; press Esc to interrupt.")
+                print(
+                    f"Voice: hold {self.config['voice'].get('push_to_talk_key', 'RIGHT_CTRL')} "
+                    "to speak; release to send; press Esc to interrupt."
+                )
+            return True
+        if lowered == "/stop":
+            self.agent.cancel()
+            self.automation.stop()
+            print("Stopped the active turn and desktop task.")
             return True
         if lowered == "/pause":
             try:
@@ -305,30 +392,32 @@ class Runtime:
         ).start()
 
     def _run_turn(self, text: str, source: str) -> None:
-        self.events.put(("turn_started", source))
-        speaker = SentenceSpeaker(self.speech) if source == "voice" and self.speech else None
-        try:
-            for chunk in self.agent.turn(text):
-                self.events.put(("chunk", (source, chunk)))
+        with self._run_lock:
+            self.automation.reset_stop()
+            self.events.put(("turn_started", source))
+            speaker = SentenceSpeaker(self.speech) if source == "voice" and self.speech else None
+            try:
+                for chunk in self.agent.turn(text):
+                    self.events.put(("chunk", (source, chunk)))
+                    if speaker:
+                        try:
+                            speaker.feed(chunk)
+                        except SpeechError as exc:
+                            self.events.put(("voice_error", str(exc)))
+                            speaker = None
                 if speaker:
                     try:
-                        speaker.feed(chunk)
+                        speaker.finish()
                     except SpeechError as exc:
                         self.events.put(("voice_error", str(exc)))
-                        speaker = None
-            if speaker:
-                try:
-                    speaker.finish()
-                except SpeechError as exc:
-                    self.events.put(("voice_error", str(exc)))
-        except TurnCancelled:
-            self.events.put(("notice", "Turn interrupted. Unfinished history was discarded."))
-        except (ProviderError, SpeechError) as exc:
-            self.events.put(("notice", f"Turn failed: {exc}"))
-        except Exception as exc:
-            self.events.put(("fatal", f"Turn failed: {exc}"))
-        finally:
-            self.events.put(("turn_done", source == "voice"))
+            except TurnCancelled:
+                self.events.put(("notice", "Turn interrupted. Unfinished history was discarded."))
+            except (ProviderError, SpeechError) as exc:
+                self.events.put(("notice", f"Turn failed: {exc}"))
+            except Exception as exc:
+                self.events.put(("fatal", f"Turn failed: {exc}"))
+            finally:
+                self.events.put(("turn_done", source == "voice"))
 
     def _show_approval(self, request: ApprovalRequest) -> None:
         if self.heartbeat.in_quiet_hours():

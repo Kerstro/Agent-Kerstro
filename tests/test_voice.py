@@ -46,7 +46,7 @@ class VoiceControllerTests(unittest.TestCase):
         self.events = queue.Queue()
         self.fake_streams = []
         self.listener = FakeListener()
-        self.key = types.SimpleNamespace(ctrl_r="RIGHT_CTRL", esc="ESC")
+        self.key = types.SimpleNamespace(f8="F8", ctrl_r="RIGHT_CTRL", esc="ESC")
         self.keyboard = types.SimpleNamespace(
             Key=self.key,
             Listener=lambda **_kwargs: self.listener,
@@ -147,6 +147,21 @@ class VoiceControllerTests(unittest.TestCase):
         self.controller._on_release(self.key.ctrl_r)
         self.assertEqual(self.fake_streams, [])
         self.assertFalse(self.controller._recording)
+
+    def test_f8_remains_available_when_configured(self):
+        controller = VoiceController(
+            events=self.events,
+            agent_cancel=self.cancel,
+            speech=SpeechOutput(),
+            voice_config={"push_to_talk_key": "F8", "stt_model": "tiny.en"},
+        )
+        controller._on_press(self.key.f8)
+        self.assertEqual(len(self.fake_streams), 1)
+        self.assertIn(
+            ("status", "Listening... release F8 to send."),
+            list(self.events.queue),
+        )
+        controller.stop()
 
     def test_speech_start_stops_active_capture(self):
         self.controller._on_press(self.key.ctrl_r)

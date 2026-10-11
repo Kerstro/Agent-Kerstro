@@ -72,6 +72,8 @@ class Agent:
             raise ValueError("A turn cannot be empty.")
 
         with self._turn_lock:
+            if self.tools is not None:
+                self.tools.begin_turn()
             active_cancel = threading.Event()
             self._active_cancel = active_cancel
             pending: list[Message] = [

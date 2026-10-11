@@ -19,6 +19,7 @@ workspace = "workspace"
 memory = "memory.txt"
 heartbeat_state = ".trillion-heartbeat.json"
 action_log = "action_log.jsonl"
+email_recipient_cap = ".trillion-email-recipient-cap.json"
 
 [memory]
 max_facts_in_prompt = 6
@@ -31,7 +32,7 @@ max_memory_fact_chars = 500
 
 [voice]
 enabled = true
-push_to_talk_key = "F8"
+push_to_talk_key = "RIGHT_CTRL"
 sample_rate = 16000
 channels = 1
 stt_model = "base.en"
@@ -48,6 +49,35 @@ elevenlabs_model = "eleven_flash_v2_5"
 approval_timeout_seconds = 60
 # Add tool names here to require confirmation even when their code is safe_to_run.
 confirmation_required_tools = []
+
+[automation]
+# Block sensitive apps by name; matching is case-insensitive.
+blocked_apps = ["password manager", "1password", "bitwarden", "lastpass", "dashlane", "keepass", "keeper", "nordpass", "proton pass", "bank", "chase", "wells fargo", "bank of america", "citibank", "capital one", "paypal", "windows security", "defender"]
+# App names trusted here do not need the first-use-per-session prompt.
+trusted_apps = []
+risky_words = ["send", "forward", "submit", "delete", "remove", "pay", "buy", "purchase", "install", "settings", "upload", "attach", "overwrite", "replace", "secret", "password", "tax", "medical", "financial", "bank"]
+max_steps = 12
+control_limit = 60
+operation_timeout_seconds = 12
+# Chat tools operate only on already-open apps in this configurable list.
+chat_apps = ["WhatsApp", "Telegram", "Slack", "Discord"]
+
+[privacy]
+# Choose "api" (Gmail read-only OAuth) or "imap" (read-only IMAP with an App Password).
+gmail_provider = "api"
+imap_fallback = true
+# Email content goes only to this summary model; summaries never get tools.
+summarize_with = "gemini"
+summary_model = "gemini-3.5-flash-lite"
+vision_provider = "gemini"
+vision_model = "gemini-3.5-flash-lite"
+oauth_client_file = "gmail_oauth_client.json"
+token_file = "gmail_token.json"
+compose_token_file = "gmail_compose_token.json"
+enable_email_compose = true
+daily_recipient_cap = 10
+max_recipients = 10
+max_results = 10
 
 [heartbeat]
 enabled = false

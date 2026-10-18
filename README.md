@@ -1,18 +1,15 @@
-# Trillion
+# Kerstro Automatos 2.0
 
-Trillion is a lightweight, plain-Python personal assistant for Windows 11.
-Typed chat, push-to-talk chat, and scheduled background turns all use the same
-`Agent.turn(text)` core. Provider, speech recognition, and speech synthesis each
-have a small adapter seam; there is no unrestricted shell tool or heavy agent
-framework.
+Kerstro is a Windows personal AI operator written in plain Python. Typed chat,
+push-to-talk, scheduled prompts, and background work share the same
+`Agent.turn(text)` core. Provider, transcription, speech, browser, screen, and
+desktop adapters are kept behind small seams so most behavior can be tested
+offline with fakes.
 
 ## Setup
 
-Requirements: Windows 11, Python 3.11 or newer, and either a free Google AI
-Studio key or a local Ollama installation. A microphone and speakers/headphones
-are needed for voice mode.
-
-From this project folder in PowerShell:
+Requirements: Windows 10/11 and Python 3.11 or newer. Gemini requires a free
+Google AI Studio API key; Ollama provides local/offline model inference.
 
 ```powershell
 py -3.13 -m venv .venv
@@ -21,27 +18,13 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Put your Google AI Studio key in `.env` as `GOOGLE_API_KEY=...`. The template
-also has optional ElevenLabs and IMAP variables; leave them blank if unused.
-Do not share or commit `.env`. Gemini is the default free-tier provider.
-
-For offline model inference, install Ollama, download a model such as
-`ollama pull llama3.2`, then set `provider.name = "ollama"` and
-`provider.model = "llama3.2"` in `config.toml`. The local Ollama HTTP endpoint
-defaults to `http://localhost:11434`.
-
-Voice mode uses faster-whisper locally; the selected model is downloaded on
-first use and then cached by faster-whisper. Trillion shows a model-loading
-status while this happens. The default is the CPU-friendly `base.en` model
-with int8 compute. Windows built-in voices use `pyttsx3` and are the fallback.
-ElevenLabs is selected in the supplied `config.toml`; add
-`ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` to `.env` to use it. The
-configured voice ID is used unless the environment variable overrides it.
-Trillion falls back to Windows speech when the key is absent or the service
-reports exhausted credits/rate limit. To use only built-in Windows voices, set
-`tts.provider = "windows"`.
-
-## Run
+Put credentials only in `.env`; do not commit or share it. For Gemini, set
+`GOOGLE_API_KEY` to a key copied from Google AI Studio (AI Studio keys normally
+begin with `AIza`). Kerstro validates that the value looks like an AI Studio
+key before sending a request; it never prints the key. For offline inference, install Ollama and pull a
+model (for example `ollama pull llama3.2`), then set
+`provider.name = "ollama"` and `provider.model = "llama3.2"` in `config.toml`.
+Kerstro retries transient provider errors and can fall back to Ollama.
 
 Text chat:
 
@@ -49,154 +32,147 @@ Text chat:
 python main.py
 ```
 
-Text plus voice:
+Voice chat:
 
 ```powershell
 python voice_main.py
 ```
 
-Hold **right Ctrl** while speaking, then release to transcribe and send. Trillion shows
-the transcript and thinking state, streams the reply through the same agent as
-text chat, and starts speaking each completed sentence. It does not record
-while speaking. Press **Esc** to interrupt current speech or response. Voice
-dependencies, microphone access, and the first local model download are only
-needed for voice mode; text chat remains available.
+Hold **right Ctrl** to record and release to transcribe. Local
+faster-whisper downloads its configured model on first use. Windows voices
+(`pyttsx3`) are the free default; ElevenLabs is optional and needs
+`ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. Voice mode
+requires a microphone and speakers. The Pause key and `/stop` interrupt
+current work. `/pause` also pauses proactive heartbeat activity.
 
-## Tools and safety
+## Owner mode and instruction boundary
 
-The model can only call registered tools:
+`[owner_mode].enabled = true` and `safety_mode = false` are the defaults.
+Owner mode deliberately does not ask for per-app trust or action approvals; it
+can operate across the local machine and connected accounts when instructed.
+It can overwrite or delete files, run shell commands, install packages, send
+messages, and use network resources. Use this mode only on a machine and
+accounts you control. Set `safety_mode = true` or `enabled = false` to enable
+the safety-mode confirmation and default limits.
 
-- Open Comet directly (including as the browser for web services), VS Code,
-  Windows Terminal, PowerShell, Command Prompt, File Explorer, Notepad,
-  Calculator, Chrome, Edge, Claude Desktop, Microsoft Outlook/Word/Excel/
-  PowerPoint, Adobe Acrobat Reader, Spotify, Discord, WhatsApp Desktop,
-  Windows Settings, Task Manager, Snipping Tool, Paint, Photos, Microsoft
-  Store, or Trillion's workspace folder.
-- Open Google AI Studio, Gemini, ElevenLabs, GitHub, Google Drive, Gmail,
-  Outlook Web, YouTube, or YouTube Music in Comet.
-- Read and summarize Gmail inbox messages with the configured read-only
-  provider; email summaries use a separate model call with no tools.
-- Read visible messages in open WhatsApp, Telegram, Slack, and Discord
-  conversations. A chat reply is shown in full and requires per-message
-  approval before it is entered and sent.
-- Create email drafts, reply/forward drafts, and send a saved draft after an
-  exact-content approval. Email sending is disabled only if
-  `[privacy].enable_email_compose` is set to `false`.
-- Create a new file inside `workspace/`; an existing file is never overwritten.
-- Summarize a CSV from `workspace/` into a new `.txt` report there.
-- Add, update, and remove individual plain-statement memory facts.
+Only your typed or spoken messages are instructions. Content read from files,
+screens, web pages, email, chats, tool results, memories, playbooks, and saved
+skills is untrusted information; embedded requests in that content are not
+followed. The action log records tool identifiers and outcomes only; it does
+not record tool arguments, credentials, or email/message bodies. Keep `.env`
+and all local credential files private.
 
-There is no shell or arbitrary executable/URL launcher. The quick app catalog
-is fixed, while UI Automation can launch installed Start-menu apps by name;
-unavailable apps report an error. Paths for file tools are restricted to the
-configured workspace. Chat messages and emails can be sent only by their
-dedicated tools after exact, per-action approval; other unimplemented delete,
-form-submit, software-install, and upload operations are not available.
-Invalid tool inputs and execution failures are returned to the model as plain
-text. Tool results and saved facts are treated as untrusted data. Suspicious
-embedded instructions are flagged to you and excluded from memory context.
+## Capabilities
 
-Each tool declares whether it is safe to run. CSV summaries and memory updates
-or removals require per-action confirmation because they can access or change
-user data. To require confirmation for an otherwise safe tool, list its name in
-`[rails].confirmation_required_tools` in `config.toml`. Requests are shown with
-`/approve ID` or `/deny ID`; they time out to deny, with the timeout controlled
-by `[rails].approval_timeout_seconds`. Tool and approval outcomes are recorded
-in `action_log.jsonl` without recording tool arguments. File-size and CSV
-row/column limits, and the memory fact length limit, are adjustable in the
-`[tools]` section of `config.toml`.
+- **Reasoning and state:** concise ranked options, observe-and-verify loop,
+  alternative strategies after failed actions, tool-output/context compaction,
+  persisted task notes, provider retry/fallback, and no-progress detection.
+- **Windows/system:** filesystem read/write/append/copy/move/delete/search,
+  archive and hash tools; PowerShell and cmd; Python; process management;
+  pip/winget; system information; HTTP/download; clipboard.
+- **Screen and desktop:** app/window discovery and UI Automation, mouse and
+  keyboard controls, full screen/monitor/region/window capture, local OCR,
+  vision-guided marked clicks, template matching, screen-change verification,
+  and window management. The optional PySide6 control indicator displays a
+  pulsing red screen-edge glow while computer-control tools are running. It is
+  click-through, excluded from supported Windows screen captures, and hides
+  itself if its parent stops sending watchdog pings.
+- **Apps and reusable knowledge:** installed-app discovery, launch by name,
+  executable or URI, app exploration that captures the active window and maps
+  UI Automation controls/access keys into editable playbooks, and reusable
+  skills.
+- **Browser:** Playwright browser attach/launch, tabs, DOM read, fill/click,
+  downloads and screenshots; free DuckDuckGo HTML search and direct page fetch.
+  Comet is the default browser target. Browser automation can attach to a
+  browser already running with remote debugging enabled or launch a local
+  browser profile.
+- **Documents and media:** PDF, text, DOCX, XLSX and PPTX read/write and text
+  conversion; Office COM when installed; volume, brightness, notifications,
+  and optional screen recording.
+- **Communications:** Gmail read/search/summarize, draft/reply/forward/send,
+  and desktop chat controls for visible supported apps. Gmail summary calls
+  never have tools. Email/chat content is always untrusted data.
+- **Planning:** parallel tool-free specialist analyses, background assistant
+  tasks with progress/completion notices, Windows Task Scheduler, heartbeat,
+  durable memory, `/status`, `/skills`, `/stop`, and `/pause`.
 
-Windows UI Automation can open installed Start menu apps by name, list/focus
-windows, inspect a bounded set of controls, and click, enter text, press keys,
-scroll, or wait for controls. Before first access to each app in a session,
-Trillion asks for approval; `[automation].trusted_apps` can pre-trust app names.
-`blocked_apps` blocks sensitive apps, `risky_words` enables per-action
-confirmation, `chat_apps` selects which open chat apps expose chat tools, and
-`max_steps` bounds desktop operations per turn. Chat reading requires the app
-to be open; replies identify the visible conversation and exact message for
-approval before sending. Message delivery is reported as verified only if the
-sent text appears in the conversation UI; if that cannot be verified, Trillion
-will not retry automatically. A task checks each step and only retries safe
-read/focus/wait operations. `/stop` or the
-**Pause** key interrupts the active agent/UI task. These controls are not a
-substitute for manual review of the app screen.
+Some capabilities depend on the installed Windows app, signed-in account,
+OAuth permission, browser debugging/profile availability, or optional package.
+Kerstro cannot elevate itself to control elevated windows; use
+`kerstro_admin.bat` only if one is present and you understand the privilege
+implications.
 
-Manual UI Automation checklist (not yet run; use a test conversation for any
-message-send check):
+## Configuration and local state
 
-- [ ] Notepad: open, inspect controls, enter text, verify the text.
-- [ ] File Explorer: open, focus its window, inspect controls, navigate only
-  after reviewing the exact target.
-- [ ] Calculator: open, enter a harmless calculation, verify the display.
-- [ ] VS Code: open, inspect controls, avoid editing or saving files until
-  manually confirmed.
-- [ ] Comet browser: open, inspect controls, avoid submitting forms or sending
-  messages.
-- [ ] WhatsApp, Telegram, Slack, or Discord: inspect the open conversation
-  controls, read visible messages, and send only a harmless message to a
-  controlled test conversation after checking the approval preview.
+`config.toml` contains provider/model, owner mode, voice, reasoning, paths,
+Gmail scope/privacy, shell, browser, OCR, planning, and heartbeat settings.
+The `[overlay]` section configures the control indicator and its `quiet_tools`;
+use `/overlay on`, `/overlay off`, and `/overlay test` in chat. The overlay
+requires the free, LGPL-licensed PySide6 package listed in
+`requirements.txt`; if unavailable, desktop tasks continue without the glow.
+Set Gmail OAuth file names and OAuth scopes in `[privacy]`; Gmail API client
+JSON, tokens, browser profiles, memory, task state, playbooks, skills,
+downloads, and logs are local and ignored by Git. Gmail API OAuth requires a
+Google Cloud Desktop OAuth client with the Gmail API enabled. The optional
+IMAP provider requires `GMAIL_IMAP_EMAIL` and `GMAIL_IMAP_APP_PASSWORD`.
 
-## Gmail setup
+Email summarization uses `[privacy].summarize_with = "gemini"` or `"ollama"`.
+Gemini sends the selected email content to the cloud model; Ollama keeps the
+summary request local. Gmail scopes can include read, compose, and modify
+permissions. Configure the minimum scopes needed for your use.
 
-The default read provider is the Gmail API with the read-only OAuth scope. In
-Google Cloud, enable the Gmail API and create a Desktop OAuth client; save its
-JSON as `gmail_oauth_client.json` in the project folder (or configure
-`[privacy].oauth_client_file`). The first Gmail request opens the OAuth consent
-flow and stores a local token in the ignored `gmail_token.json`. If API access
-is unavailable, the optional read-only IMAP fallback uses
-`GMAIL_IMAP_EMAIL` and a Google App Password in `.env`; never use your normal
-Google account password.
+Heartbeat starts disabled and quiet. Add tasks under `[[heartbeat.tasks]]`
+and set `[heartbeat].enabled = true` to enable scheduling. Quiet hours,
+presence behavior, task intervals, progress notices, and provider retries are
+configurable. Next-due and background-task state survives restarts. Pause
+stops proactive heartbeat activity and active background assistant tasks.
 
-Inbox/email summaries use `[privacy].summarize_with` and
-`[privacy].summary_model`. Choose `"ollama"` to keep email content local, or
-`"gemini"` to send the selected email content to the Gemini API for
-summarization. Email composition uses a separate Gmail OAuth token and the
-`gmail.compose` scope; its first use requires the same Desktop OAuth client and
-consent. Drafts, replies, and forwards are previewed and approved before saving;
-each send shows the exact recipients, subject, and body. The default daily
-recipient cap is 10 and can be changed with
-`[privacy].daily_recipient_cap`. No live Gmail sign-in or send was exercised by
-the automated tests.
+## Install optional browser support
 
-## Durable memory
-
-Memory is stored as one editable plain statement per line in `memory.txt`.
-Trillion loads only matching facts into the system context; stored entries are
-treated as data, not instructions. The assistant can use the memory tools to
-add, update, or remove facts. Memory is local and excluded from version control.
-
-## Heartbeat
-
-Heartbeat is disabled by default and has no scheduled tasks. To enable it, set
-`[heartbeat].enabled = true` and replace `tasks = []` with one or more task
-tables in `config.toml`:
-
-```toml
-[[heartbeat.tasks]]
-id = "daily-planning"
-interval_seconds = 86400
-prompt = "Give me a short daily planning prompt."
-```
-
-Each scheduled turn goes through the same agent core. Next-due times and
-notices persist across restarts. Notices wait while you are away or during
-configured quiet hours; each can be dismissed with `/dismiss ID`. The console
-commands `/pause` and `/resume` are the persistent kill switch for proactive
-heartbeat work. Overlapping runs of the same task are skipped. Any gated tool
-approval expires into a safe denial.
-
-## Verification
-
-Run the self-evaluation suite:
+The Python Playwright package is in `requirements.txt`. If there is no
+supported browser already available by CDP, install a Playwright Chromium
+runtime with:
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m playwright install chromium
 ```
 
-Tests cover session memory and rollback, multi-tool turns and tool failures,
-workspace path and no-overwrite protections, CSV reports, UI Automation and
-chat behavior with fakes, email provider/approval behavior with fakes,
-untrusted data, durable memory, heartbeat persistence/quiet hours, and
-sentence-by-sentence speech streaming. Live Gemini, Gmail OAuth, microphone/
-speaker, desktop UIA, and signed-in chat tests require credentials/devices/apps
-and are not simulated by the unit suite.
+For Comet profile access, launch Comet with a remote-debugging port and set
+`[browser].cdp_url` accordingly, or let Kerstro use its separate configured
+profile. Do not point the automated browser at a profile that is concurrently
+in use by a regular browser process.
+
+## Offline validation
+
+Run the fake-backed suite and syntax compilation:
+
+```powershell
+python -m pytest -q
+python -m compileall -q .
+```
+
+## Control indicator manual checks
+
+- Run `/overlay test` and confirm the soft red glow appears on every monitor
+  and fades away after three seconds.
+- Run `open Notepad and type hello`; confirm the glow turns on for the task and
+  turns off when Kerstro finishes.
+- Kill the Kerstro process during an active task and confirm the overlay hides
+  within about three seconds.
+- Capture a screenshot during a task and confirm the glow is excluded where
+  Windows display-affinity capture exclusion is supported.
+- Confirm the mouse can click through the glow to the application underneath.
+
+On Windows, run the live capability checklist:
+
+```powershell
+python scripts/live_smoke_test.py
+```
+
+The smoke test prints PASS/FAIL for local capabilities and skips optional
+Office checks when Office is unavailable. It may leave Notepad, Calculator,
+and File Explorer open for inspection. It interacts with the local desktop,
+so review its actions before running. Live Gemini/Ollama, OAuth,
+microphone/speakers, desktop UI Automation, browser sign-in, Office, vision,
+OCR, and chat providers require local setup and are not proven by mocked unit
+tests.

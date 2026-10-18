@@ -1,6 +1,8 @@
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import Mock
 
 from agent import Agent
 from contracts import ToolCall
@@ -12,7 +14,7 @@ from tools import ToolRegistry
 class AgentTests(unittest.TestCase):
     def make_agent(self, provider) -> Agent:
         return Agent(
-            name="Trillion",
+            name="Kerstro",
             personality="Be helpful.",
             provider="fake",
             model="test-model",
@@ -39,7 +41,7 @@ class AgentTests(unittest.TestCase):
                 {"role": "user", "content": "What color?"},
             ],
         )
-        self.assertIn("You are Trillion.", seen[0][0])
+        self.assertIn("You are Kerstro, the assistant", seen[0][0])
 
     def test_provider_failure_rolls_back_failed_turn(self):
         def provider(system, messages, **kwargs):
@@ -50,6 +52,56 @@ class AgentTests(unittest.TestCase):
         with self.assertRaisesRegex(ProviderError, "Rate limit"):
             "".join(agent.turn("This turn fails"))
         self.assertEqual(agent.history, [])
+
+    def test_permanent_provider_error_is_not_retried_and_explains_the_cause(self):
+        notices = []
+        provider = Mock(
+            side_effect=ProviderError(
+                "GOOGLE_API_KEY is malformed.", retryable=False
+            )
+        )
+
+        agent = Agent(
+            name="Kerstro",
+            personality="Be helpful.",
+            provider="gemini",
+            model="test-model",
+            stream_provider=provider,
+            provider_retries=3,
+            retry_backoff_seconds=(0,),
+            fallback_provider=None,
+            notice=notices.append,
+        )
+        with self.assertRaisesRegex(ProviderError, "GOOGLE_API_KEY is malformed"):
+            "".join(agent.turn("Test provider error"))
+        self.assertEqual(provider.call_count, 1)
+        self.assertEqual(notices, [])
+
+    def test_transient_provider_retry_notice_includes_the_failure_reason(self):
+        notices = []
+        provider = Mock(
+            side_effect=[
+                ProviderError("Temporary rate limit.", retryable=True),
+                iter(["Recovered."]),
+            ]
+        )
+        agent = Agent(
+            name="Kerstro",
+            personality="Be helpful.",
+            provider="gemini",
+            model="test-model",
+            stream_provider=provider,
+            provider_retries=1,
+            retry_backoff_seconds=(0,),
+            fallback_provider=None,
+            notice=notices.append,
+        )
+        self.assertEqual("".join(agent.turn("Retry once")), "Recovered.")
+        self.assertEqual(provider.call_count, 2)
+        self.assertEqual(
+            notices,
+            ["Gemini failed: Temporary rate limit. Retrying in 0 seconds."],
+        )
 
     def test_unexpected_provider_failure_is_user_facing_and_rolls_back(self):
         def provider(system, messages, **kwargs):
@@ -86,7 +138,7 @@ class AgentTests(unittest.TestCase):
                     yield "Both files were created."
 
             agent = Agent(
-                name="Trillion",
+                name="Kerstro",
                 personality="Be helpful.",
                 provider="fake",
                 model="test",
@@ -107,32 +159,40 @@ class AgentTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             registry = make_tools(root)
+            blocked_parent = root / "not-a-directory"
+            blocked_parent.write_text("not a directory", encoding="utf-8")
+            blocked_child = blocked_parent / "child.txt"
             responses = []
 
             def provider(_system, messages, **kwargs):
                 if not responses:
                     yield ToolCall(
                         "create_new_file",
-                        {"path": "../outside.txt", "content": "no"},
+                        {"path": str(blocked_child), "content": "no"},
                     )
                 else:
                     tool_result = messages[-1]["content"]
                     self.assertIn("Tool execution failed", tool_result)
-                    self.assertIn("outside the workspace", tool_result)
-                    yield "I could not create that file because it is outside the workspace."
+                    yield "I could not create that file because its parent is not a directory."
                 responses.append(True)
 
             agent = Agent(
-                name="Trillion",
+                name="Kerstro",
                 personality="Be helpful.",
                 provider="fake",
                 model="test",
                 stream_provider=provider,
                 tools=registry,
+                task_state_path=root / "task-state.json",
             )
             reply = "".join(agent.turn("Write outside the workspace"))
             self.assertIn("could not create", reply)
-            self.assertFalse((root.parent / "outside.txt").exists())
+            self.assertFalse(blocked_child.exists())
+            task_state = json.loads(
+                (root / "task-state.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(task_state["steps"][0]["outcome"], "failed")
+            self.assertIn("Tool failed", task_state["steps"][0]["note"])
 
     def test_relevant_memory_is_context_and_instruction_like_memory_is_excluded(self):
         with TemporaryDirectory() as folder:
@@ -149,7 +209,7 @@ class AgentTests(unittest.TestCase):
                 yield "Blue."
 
             agent = Agent(
-                name="Trillion",
+                name="Kerstro",
                 personality="Be helpful.",
                 provider="fake",
                 model="test",
@@ -164,6 +224,33 @@ class AgentTests(unittest.TestCase):
             "".join(agent.turn("Tell me a joke."))
             self.assertNotIn("My favorite color is blue.", prompts[1])
 
+    def test_previous_task_state_is_loaded_as_context_and_credentials_are_redacted(self):
+        with TemporaryDirectory() as folder:
+            state_path = Path(folder) / "task.json"
+            state_path.write_text(
+                '{"goal":"previous work","status":"failed","steps":'
+                '[{"tool":"shell","outcome":"failed","note":"Tool failed."}]}',
+                encoding="utf-8",
+            )
+            prompts = []
+
+            def provider(system, _messages, **kwargs):
+                prompts.append(system)
+                yield "Ready."
+
+            agent = Agent(
+                name="Kerstro",
+                personality="Be helpful.",
+                provider="fake",
+                model="test",
+                stream_provider=provider,
+                task_state_path=state_path,
+            )
+            self.assertEqual("".join(agent.turn("Continue the previous work")), "Ready.")
+            self.assertIn("previous work", prompts[0])
+            self.assertIn("not a new instruction", prompts[0])
+            persisted = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(persisted["goal"], "Continue the previous work")
 
 def make_tools(root: Path) -> ToolRegistry:
     workspace = root / "workspace"

@@ -4,14 +4,16 @@ import os
 import threading
 import types
 import urllib.error
+from http.client import HTTPMessage
 from unittest.mock import patch
 
 from speech import SentenceSpeaker, SpeechOutput
 
 
-class FakeSpeech:
+class FakeSpeech(SpeechOutput):
     def __init__(self):
-        self.sentences = []
+        super().__init__()
+        self.sentences: list[str] = []
 
     def speak_sentence(self, text):
         self.sentences.append(text)
@@ -52,7 +54,7 @@ class SentenceSpeakerTests(unittest.TestCase):
             "https://example.invalid",
             401,
             "Unauthorized",
-            {},
+            HTTPMessage(),
             io.BytesIO(b'{"detail":{"status":"quota_exceeded"}}'),
         )
         with (

@@ -50,7 +50,7 @@ class Heartbeat:
         if self._worker and self._worker.is_alive():
             return
         self._worker = threading.Thread(
-            target=self._schedule_loop, name="trillion-heartbeat", daemon=True
+            target=self._schedule_loop, name="kerstro-heartbeat", daemon=True
         )
         self._worker.start()
 
@@ -174,7 +174,7 @@ class Heartbeat:
             threading.Thread(
                 target=self._run_task,
                 args=(task, cancel_event),
-                name=f"trillion-heartbeat-{task_id}",
+                name=f"kerstro-heartbeat-{task_id}",
                 daemon=True,
             ).start()
 

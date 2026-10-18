@@ -37,13 +37,13 @@ class FakeReader:
             },
         }
 
-    def list_recent_emails(self, _limit):
+    def list_recent_emails(self, limit: int) -> list[dict[str, str]]:
         return []
 
-    def search_emails(self, _query, _limit):
+    def search_emails(self, query: str, limit: int) -> list[dict[str, str]]:
         return []
 
-    def read_email(self, message_id):
+    def read_email(self, message_id: str) -> dict[str, str]:
         return self.messages[message_id]
 
 

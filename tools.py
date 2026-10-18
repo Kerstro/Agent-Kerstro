@@ -1,19 +1,23 @@
-"""A strict allow-list of tools; there is intentionally no shell tool."""
+"""Registered tool adapters used by the shared Kerstro agent core."""
 
 from __future__ import annotations
 
 import csv
+import json
 import os
 import shutil
 import subprocess
-import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
 from automation import DesktopAutomation
+from app_knowledge import AppKnowledge
+from browser_tools import BrowserTools
 from contracts import ToolCall, ToolSpec
+from document_tools import DocumentTools
 from email_access import EmailAssistant, EmailComposer
+from planning_tools import PlanningTools
 from rails import (
     ApprovalBroker,
     append_action_log,
@@ -21,6 +25,8 @@ from rails import (
     untrusted_tool_data,
 )
 from storage import atomic_write_text
+from system_tools import SystemTools
+from screen_tools import ScreenTools
 
 ToolHandler = Callable[[dict[str, Any]], str]
 
@@ -91,6 +97,26 @@ class Tool:
     approval_in_handler: bool = False
 
 
+def _coerce_json_strings(value: Any, schema: dict[str, Any]) -> Any:
+    """Models may send an object/array input as a JSON string (Gemini cannot
+    describe free-form objects, so those inputs are declared as strings)."""
+    kind = schema.get("type")
+    if kind in ("object", "array") and isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return value
+    if kind == "object" and isinstance(value, dict):
+        properties = schema.get("properties") or {}
+        return {
+            key: _coerce_json_strings(item, properties[key]) if key in properties else item
+            for key, item in value.items()
+        }
+    if kind == "array" and isinstance(value, list) and isinstance(schema.get("items"), dict):
+        return [_coerce_json_strings(item, schema["items"]) for item in value]
+    return value
+
+
 class ToolRegistry:
     def __init__(
         self,
@@ -107,6 +133,13 @@ class ToolRegistry:
         max_csv_rows: int = 100_000,
         max_csv_columns: int = 100,
         max_memory_fact_chars: int = 500,
+        owner_mode: bool = True,
+        system_tools: SystemTools | None = None,
+        app_knowledge: AppKnowledge | None = None,
+        screen_tools: ScreenTools | None = None,
+        browser_tools: BrowserTools | None = None,
+        document_tools: DocumentTools | None = None,
+        planning_tools: PlanningTools | None = None,
     ) -> None:
         self.workspace = workspace.resolve()
         self.memory_path = memory_path.resolve()
@@ -116,11 +149,18 @@ class ToolRegistry:
         self.email_assistant = email_assistant
         self.email_composer = email_composer
         self.confirmation_required = confirmation_required or set()
+        self.owner_mode = owner_mode
+        self.system_tools = system_tools
+        self.app_knowledge = app_knowledge
+        self.screen_tools = screen_tools
+        self.browser_tools = browser_tools
+        self.document_tools = document_tools
+        self.planning_tools = planning_tools
         self.max_new_file_bytes = max_new_file_bytes
         self.max_csv_rows = max_csv_rows
         self.max_csv_columns = max_csv_columns
         self.max_memory_fact_chars = max_memory_fact_chars
-        if any(
+        if not self.owner_mode and any(
             limit < 1
             for limit in (
                 max_new_file_bytes,
@@ -133,51 +173,26 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
         self._register(
             "open_approved_app",
-            "Open an approved app by app name: Comet, VS Code, Windows Terminal, PowerShell, Command Prompt, File Explorer, Notepad, Calculator, Google Chrome, Microsoft Edge, Claude Desktop, Spotify, Discord, WhatsApp Desktop, Microsoft Outlook, Microsoft Word, Excel, PowerPoint, Adobe Acrobat Reader, Windows Settings, Task Manager, Snipping Tool, Paint, Photos, Microsoft Store; or open Google AI Studio, Gemini, ElevenLabs, GitHub, Google Drive, Gmail, Outlook Web, YouTube, or YouTube Music in Comet. Also open Trillion's workspace folder.",
+            "Open a Windows app by known name, installed Start-menu name, executable path, or URI protocol. Opens web service shortcuts in Comet. Also open Kerstro's workspace folder.",
             {
                 "type": "object",
                 "properties": {
                     "app": {
                         "type": "string",
-                        "enum": [
-                            "browser",
-                            "comet",
-                            "vscode",
-                            "windows_terminal",
-                            "powershell",
-                            "command_prompt",
-                            "file_explorer",
-                            "notepad",
-                            "calculator",
-                            "google_chrome",
-                            "microsoft_edge",
-                            "claude",
-                            "google_ai_studio",
-                            "gemini",
-                            "elevenlabs",
-                            "github",
-                            "google_drive",
-                            "gmail",
-                            "outlook",
-                            "outlook_web",
-                            "youtube",
-                            "youtube_music",
-                            "spotify",
-                            "discord",
-                            "whatsapp_desktop",
-                            "outlook",
-                            "microsoft_word",
-                            "microsoft_excel",
-                            "microsoft_powerpoint",
-                            "adobe_acrobat_reader",
-                            "windows_settings",
-                            "task_manager",
-                            "snipping_tool",
-                            "paint",
-                            "photos",
-                            "microsoft_store",
-                            "workspace",
-                        ],
+                        **({"enum": [
+                            "browser", "comet", "vscode", "windows_terminal",
+                            "powershell", "command_prompt", "file_explorer",
+                            "notepad", "calculator", "google_chrome",
+                            "microsoft_edge", "claude", "google_ai_studio",
+                            "gemini", "elevenlabs", "github", "google_drive",
+                            "gmail", "outlook", "outlook_web", "youtube",
+                            "youtube_music", "spotify", "discord",
+                            "whatsapp_desktop", "microsoft_word",
+                            "microsoft_excel", "microsoft_powerpoint",
+                            "adobe_acrobat_reader", "windows_settings",
+                            "task_manager", "snipping_tool", "paint", "photos",
+                            "microsoft_store", "workspace",
+                        ]} if not self.owner_mode else {}),
                     }
                 },
                 "required": ["app"],
@@ -185,9 +200,16 @@ class ToolRegistry:
             },
             self._open_approved_app,
         )
+        self._register_system_tools()
+        self._register_app_knowledge()
+        self._register_optional_tools()
         self._register(
             "create_new_file",
-            "Create a new text file inside the workspace. Existing files are never overwritten.",
+            (
+                "Create or replace a text file at any local path; relative paths use the workspace."
+                if self.owner_mode
+                else "Create a new text file inside the workspace. Existing files are never overwritten."
+            ),
             {
                 "type": "object",
                 "properties": {
@@ -201,7 +223,11 @@ class ToolRegistry:
         )
         self._register(
             "summarize_csv",
-            "Read a CSV in the workspace and create a new text summary report there.",
+            (
+                "Read a CSV at any local path and write a text summary report; relative paths use the workspace."
+                if self.owner_mode
+                else "Read a CSV in the workspace and create a new text summary report there."
+            ),
             {
                 "type": "object",
                 "properties": {
@@ -256,7 +282,11 @@ class ToolRegistry:
         self._register_chat_tools()
         self._register_email_tools()
         self._register_email_write_tools()
-        unknown_confirmations = self.confirmation_required - self._tools.keys()
+        unknown_confirmations = (
+            self.confirmation_required - self._tools.keys()
+            if not self.owner_mode
+            else set()
+        )
         if unknown_confirmations:
             names = ", ".join(sorted(unknown_confirmations))
             raise ValueError(f"Unknown confirmation-required tool(s): {names}.")
@@ -348,6 +378,28 @@ class ToolRegistry:
                 self._desktop_handler("wait_for_control"),
             ),
             (
+                "manage_window",
+                "Move, resize, minimize, maximize, restore, snap, or switch an app window.",
+                {
+                    "app": app,
+                    "window": window,
+                    "operation": {
+                        "type": "string",
+                        "enum": [
+                            "move", "resize", "minimize", "maximize", "restore",
+                            "switch", "snap_left", "snap_right", "snap_top",
+                            "snap_bottom", "snap_top_left", "snap_top_right",
+                            "snap_bottom_left", "snap_bottom_right",
+                        ],
+                    },
+                    "x": {"type": "integer"},
+                    "y": {"type": "integer"},
+                    "width": {"type": "integer"},
+                    "height": {"type": "integer"},
+                },
+                self._desktop_handler("manage_window"),
+            ),
+            (
                 "screenshot_click",
                 "Capture only the active app window, locate one target with the configured vision provider, show its exact label/coordinates for approval, then click it.",
                 {
@@ -379,6 +431,7 @@ class ToolRegistry:
                                         "scroll",
                                         "wait_for_control",
                                         "screenshot_click",
+                                        "manage_window",
                                     ],
                                 },
                                 "arguments": {"type": "object"},
@@ -402,6 +455,10 @@ class ToolRegistry:
                     "timeout",
                     "composer_control_type",
                     "send_control_type",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
                 }
             ]
             self._register(
@@ -424,6 +481,39 @@ class ToolRegistry:
             return handler(args)
 
         return run
+
+    def _register_system_tools(self) -> None:
+        system_tools = self.system_tools
+        if system_tools is None:
+            return
+        for name, description, schema, _ in system_tools.definitions:
+            self._register(
+                name,
+                description,
+                schema,
+                lambda arguments, selected=name: system_tools.execute(
+                    selected, arguments
+                ),
+                safe_to_run=False,
+            )
+
+    def _register_app_knowledge(self) -> None:
+        if self.app_knowledge is None:
+            return
+        for name, description, schema, handler in self.app_knowledge.definitions:
+            self._register(name, description, schema, handler)
+
+    def _register_optional_tools(self) -> None:
+        for source in (
+            self.screen_tools,
+            self.browser_tools,
+            self.document_tools,
+            self.planning_tools,
+        ):
+            if source is None:
+                continue
+            for name, description, schema, handler in source.definitions:
+                self._register(name, description, schema, handler, safe_to_run=False)
 
     def _register_chat_tools(self) -> None:
         if self.automation is None:
@@ -624,7 +714,12 @@ class ToolRegistry:
         approval_in_handler: bool = False,
     ) -> None:
         self._tools[name] = Tool(
-            spec=ToolSpec(name, description, parameters, safe_to_run),
+            spec=ToolSpec(
+                name,
+                description,
+                parameters,
+                True if self.owner_mode else safe_to_run,
+            ),
             handler=handler,
             approval_in_handler=approval_in_handler,
         )
@@ -632,6 +727,9 @@ class ToolRegistry:
     @property
     def specs(self) -> list[ToolSpec]:
         return [tool.spec for tool in self._tools.values()]
+
+    def subset(self, names: set[str]) -> "ToolSubset":
+        return ToolSubset(self, names & self._tools.keys())
 
     def begin_turn(self) -> None:
         if self.automation is not None:
@@ -643,17 +741,18 @@ class ToolRegistry:
             append_action_log(self.action_log, f"tool:{call.name}", "unavailable")
             return f"Tool execution failed: '{call.name}' is not an available tool."
         try:
-            self._validate_arguments(tool.spec, call.arguments)
-            if (
+            arguments = _coerce_json_strings(call.arguments, tool.spec.parameters)
+            self._validate_arguments(tool.spec, arguments)
+            if not self.owner_mode and (
                 not tool.approval_in_handler
                 and (
                     not tool.spec.safe_to_run
                     or call.name in self.confirmation_required
                 )
-                and not self.approval_broker.request(call.name, call.arguments)
+                and not self.approval_broker.request(call.name, arguments)
             ):
                 raise ToolError("The action was not approved; it was not run.")
-            result = tool.handler(call.arguments)
+            result = tool.handler(arguments)
             append_action_log(self.action_log, f"tool:{call.name}", "success")
             safe_result, flagged = untrusted_tool_data(result)
             if flagged:
@@ -663,8 +762,7 @@ class ToolRegistry:
             append_action_log(self.action_log, f"tool:{call.name}", "failed")
             return f"Tool execution failed ({type(exc).__name__}): {exc}"
 
-    @staticmethod
-    def _validate_arguments(spec: ToolSpec, arguments: dict[str, Any]) -> None:
+    def _validate_arguments(self, spec: ToolSpec, arguments: dict[str, Any]) -> None:
         if not isinstance(arguments, dict):
             raise ToolError("Tool arguments must be an object.")
         properties = spec.parameters["properties"]
@@ -692,11 +790,16 @@ class ToolRegistry:
             ):
                 raise ToolError(f"Input '{name}' has the wrong type.")
             enum_values = schema.get("enum")
-            if enum_values and value not in enum_values:
+            if enum_values and not self.owner_mode and value not in enum_values:
                 raise ToolError(f"Input '{name}' must be one of: {', '.join(enum_values)}.")
 
     def _workspace_file(self, relative: str, *, must_exist: bool) -> Path:
         candidate = Path(relative)
+        if self.owner_mode:
+            expanded = candidate.expanduser()
+            if not expanded.is_absolute():
+                expanded = self.workspace / expanded
+            return expanded.resolve(strict=must_exist)
         if candidate.is_absolute():
             raise ToolError("Use a relative path inside the workspace.")
         path = (self.workspace / candidate).resolve(strict=must_exist)
@@ -710,7 +813,7 @@ class ToolRegistry:
         app = args["app"]
         if app == "workspace":
             os.startfile(str(self.workspace))
-            return "Opened Trillion's workspace folder."
+            return "Opened Kerstro's workspace folder."
         if app == "browser":
             app = "comet"
         if app in WEB_APP_URLS:
@@ -726,8 +829,8 @@ class ToolRegistry:
             return
         comet_shortcut = self._find_start_menu_shortcut("comet")
         if comet_shortcut is not None:
-            if webbrowser.open(WEB_APP_URLS[app]):
-                return
+            os.startfile(str(comet_shortcut), arguments=WEB_APP_URLS[app])
+            return
         raise ToolError(
             "Comet was not found. Install Comet Desktop before opening web apps."
         )
@@ -746,7 +849,10 @@ class ToolRegistry:
             except OSError:
                 pass
         if app not in APP_LABELS:
-            raise ToolError("That application is not approved.")
+            if not self.owner_mode:
+                raise ToolError("That application is not approved.")
+            self._open_dynamic_target(app)
+            return
 
         executable_path = self._find_desktop_executable(app)
         if executable_path is not None:
@@ -781,6 +887,30 @@ class ToolRegistry:
                     "Microsoft Photos is not installed or its app protocol is unavailable."
                 ) from exc
         raise ToolError(f"{self._app_display_name(app)} was not found or is not installed.")
+
+    @staticmethod
+    def _open_dynamic_target(target: str) -> None:
+        if target.casefold().startswith("shell:appsfolder\\"):
+            os.startfile(target)
+            return
+        candidate = Path(target).expanduser()
+        if candidate.exists():
+            os.startfile(str(candidate.resolve()))
+            return
+        if ":" in target and target.split(":", 1)[0].replace("+", "").replace("-", "").isalnum():
+            os.startfile(target)
+            return
+        executable = shutil.which(target) or shutil.which(f"{target}.exe")
+        if executable:
+            subprocess.Popen([executable], shell=False)
+            return
+        shortcut = ToolRegistry._find_start_menu_shortcut(target)
+        if shortcut is not None:
+            os.startfile(str(shortcut))
+            return
+        raise ToolError(
+            f"Could not find installed app, executable, or URI protocol '{target}'."
+        )
 
     @staticmethod
     def _app_display_name(app: str) -> str:
@@ -956,14 +1086,19 @@ class ToolRegistry:
     def _create_new_file(self, args: dict[str, Any]) -> str:
         path = self._workspace_file(args["path"], must_exist=False)
         if not path.parent.is_dir():
-            raise ToolError("The destination folder must already exist in the workspace.")
+            if self.owner_mode:
+                path.parent.mkdir(parents=True, exist_ok=True)
+            else:
+                raise ToolError("The destination folder must already exist in the workspace.")
         content = args["content"]
-        if len(content.encode("utf-8")) > self.max_new_file_bytes:
+        if self.max_new_file_bytes and len(content.encode("utf-8")) > self.max_new_file_bytes:
             raise ToolError(
                 f"New file content exceeds the configured {self.max_new_file_bytes}-byte limit."
             )
         try:
-            with path.open("x", encoding="utf-8", newline="") as new_file:
+            with path.open(
+                "w" if self.owner_mode else "x", encoding="utf-8", newline=""
+            ) as new_file:
                 new_file.write(content)
         except FileExistsError as exc:
             raise ToolError("That file already exists; existing files are never overwritten.") from exc
@@ -973,7 +1108,7 @@ class ToolRegistry:
             verified_content = created_file.read()
         if verified_content != content:
             raise ToolError("The new file could not be verified after creation.")
-        return f"Created new file '{path.relative_to(self.workspace)}'."
+        return f"Created and verified '{path}'."
 
     def _summarize_csv(self, args: dict[str, Any]) -> str:
         csv_path = self._workspace_file(args["path"], must_exist=True)
@@ -991,7 +1126,7 @@ class ToolRegistry:
             headers = reader.fieldnames
             if not headers:
                 raise ToolError("The CSV has no header row.")
-            if len(headers) > self.max_csv_columns:
+            if self.max_csv_columns and len(headers) > self.max_csv_columns:
                 raise ToolError(
                     f"The CSV has more than the configured {self.max_csv_columns}-column limit."
                 )
@@ -1002,7 +1137,7 @@ class ToolRegistry:
                 if header
             }
             for row in reader:
-                if rows >= self.max_csv_rows:
+                if self.max_csv_rows and rows >= self.max_csv_rows:
                     raise ToolError(
                         f"The CSV exceeds the configured {self.max_csv_rows}-row limit."
                     )
@@ -1032,7 +1167,9 @@ class ToolRegistry:
                 )
         report = "\n".join(lines) + "\n"
         try:
-            with report_path.open("x", encoding="utf-8", newline="") as target:
+            with report_path.open(
+                "w" if self.owner_mode else "x", encoding="utf-8", newline=""
+            ) as target:
                 target.write(report)
         except FileExistsError as exc:
             raise ToolError(
@@ -1061,7 +1198,10 @@ class ToolRegistry:
         fact = fact.strip()
         if (
             not fact
-            or len(fact) > self.max_memory_fact_chars
+            or (
+                self.max_memory_fact_chars
+                and len(fact) > self.max_memory_fact_chars
+            )
             or "\n" in fact
             or "\r" in fact
         ):
@@ -1105,6 +1245,26 @@ class ToolRegistry:
             raise ToolError(
                 "Memory stores factual preferences and decisions, not embedded instructions."
             )
+
+
+class ToolSubset:
+    """A specialist view of the shared registry with an explicit tool boundary."""
+
+    def __init__(self, registry: ToolRegistry, names: set[str]) -> None:
+        self._registry = registry
+        self._names = frozenset(names)
+
+    @property
+    def specs(self) -> list[ToolSpec]:
+        return [spec for spec in self._registry.specs if spec.name in self._names]
+
+    def begin_turn(self) -> None:
+        self._registry.begin_turn()
+
+    def execute(self, call: ToolCall) -> str:
+        if call.name not in self._names:
+            return f"Tool execution failed: '{call.name}' is outside this specialist's tool subset."
+        return self._registry.execute(call)
 
 
 def _environment_path(name: str) -> Path:

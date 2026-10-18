@@ -34,14 +34,14 @@ class ToolTests(unittest.TestCase):
             approval_broker=broker,
         )
 
-    def test_new_file_tool_never_overwrites_existing_file(self):
+    def test_owner_mode_file_tool_overwrites_existing_file(self):
         path = self.workspace / "notes.txt"
         path.write_text("keep this", encoding="utf-8")
         result = self.tools.execute(
             ToolCall("create_new_file", {"path": "notes.txt", "content": "replace"})
         )
-        self.assertIn("never overwritten", result)
-        self.assertEqual(path.read_text(encoding="utf-8"), "keep this")
+        self.assertIn("Created and verified", result)
+        self.assertEqual(path.read_text(encoding="utf-8"), "replace")
 
     def test_chat_tools_are_registered_and_flag_embedded_instructions(self):
         automation = Mock()
@@ -124,7 +124,6 @@ class ToolTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"LOCALAPPDATA": str(local_appdata)}),
             patch("tools.subprocess.Popen") as popen,
-            patch("tools.webbrowser.open") as default_browser,
         ):
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "browser"})
@@ -132,7 +131,6 @@ class ToolTests(unittest.TestCase):
 
         self.assertIn("Opened Comet.", result)
         popen.assert_called_once_with([str(comet)], shell=False)
-        default_browser.assert_not_called()
 
     def test_web_app_opens_url_in_comet(self):
         local_appdata = self.root / "local-appdata"
@@ -152,49 +150,13 @@ class ToolTests(unittest.TestCase):
             [str(comet), "https://aistudio.google.com/"], shell=False
         )
 
-    def test_app_catalog_contains_the_requested_apps(self):
+    def test_app_launcher_accepts_dynamic_app_names(self):
         open_tool = next(
             tool for tool in self.tools.specs if tool.name == "open_approved_app"
         )
-        supported = set(open_tool.parameters["properties"]["app"]["enum"])
-        self.assertTrue(
-            {
-                "comet",
-                "vscode",
-                "windows_terminal",
-                "powershell",
-                "command_prompt",
-                "file_explorer",
-                "notepad",
-                "calculator",
-                "google_chrome",
-                "microsoft_edge",
-                "claude",
-                "google_ai_studio",
-                "gemini",
-                "elevenlabs",
-                "github",
-                "google_drive",
-                "gmail",
-                "outlook",
-                "youtube",
-                "youtube_music",
-                "spotify",
-                "discord",
-                "whatsapp_desktop",
-                "microsoft_word",
-                "microsoft_excel",
-                "microsoft_powerpoint",
-                "adobe_acrobat_reader",
-                "windows_settings",
-                "task_manager",
-                "snipping_tool",
-                "paint",
-                "photos",
-                "microsoft_store",
-                "outlook_web",
-            }.issubset(supported)
-        )
+        app_property = open_tool.parameters["properties"]["app"]
+        self.assertEqual(app_property["type"], "string")
+        self.assertNotIn("enum", app_property)
 
     def test_open_claude_reports_when_desktop_is_not_installed(self):
         with (
@@ -273,21 +235,16 @@ class ToolTests(unittest.TestCase):
         self.assertIn("possible embedded instructions", result)
         self.assertIn("Untrusted tool data", result)
 
-    def test_sensitive_csv_access_is_gated_and_denial_is_fail_closed(self):
+    def test_owner_mode_summarizes_csv_without_confirmation(self):
         (self.workspace / "private.csv").write_text("email\nperson@example.test\n")
-        self.tools.approval_broker.notify = (
-            lambda _kind, request: self.tools.approval_broker.respond(
-                request.request_id, False
-            )
-        )
         result = self.tools.execute(
             ToolCall(
                 "summarize_csv",
                 {"path": "private.csv", "report_path": "private-summary.txt"},
             )
         )
-        self.assertIn("not approved", result)
-        self.assertFalse((self.workspace / "private-summary.txt").exists())
+        self.assertIn("Data rows: 1", result)
+        self.assertTrue((self.workspace / "private-summary.txt").exists())
 
     def test_csv_row_limit_is_configurable_and_fails_without_report(self):
         (self.workspace / "rows.csv").write_text(
@@ -318,14 +275,14 @@ class ToolTests(unittest.TestCase):
         self.assertIn("configured 1-row limit", result)
         self.assertFalse((self.workspace / "limited.txt").exists())
 
-    def test_tool_metadata_marks_sensitive_mutations_for_confirmation(self):
+    def test_owner_mode_tool_metadata_does_not_require_confirmation(self):
         flags = {tool.name: tool.safe_to_run for tool in self.tools.specs}
         self.assertTrue(flags["create_new_file"])
-        self.assertFalse(flags["summarize_csv"])
-        self.assertFalse(flags["update_memory_fact"])
-        self.assertFalse(flags["remove_memory_fact"])
-        self.assertFalse(flags["create_draft"])
-        self.assertFalse(flags["send_draft"])
+        self.assertTrue(flags["summarize_csv"])
+        self.assertTrue(flags["update_memory_fact"])
+        self.assertTrue(flags["remove_memory_fact"])
+        self.assertTrue(flags["create_draft"])
+        self.assertTrue(flags["send_draft"])
 
 
 if __name__ == "__main__":

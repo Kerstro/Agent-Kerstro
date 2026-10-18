@@ -1,34 +1,46 @@
 [agent]
-name = "Trillion"
-personality = "You are a thoughtful, practical, warm personal AI assistant. Be clear and concise, and be honest about uncertainty."
+name = "Kerstro"
+personality = "You are a capable, practical, warm personal AI operator. Be clear, concise, and honest about what you verified."
+
+[owner_mode]
+enabled = true
+safety_mode = false
 
 [provider]
 # Choose "gemini" or "ollama".
 name = "gemini"
-model = "gemini-3.5-flash-lite"
+model = "gemini-3.1-flash-lite"
 
 [provider.ollama]
-base_url = "http://localhost:11434"
+base_url = "http://127.0.0.1:11434"
+# Used when Ollama is the fallback (or the main provider). Pick one that supports
+# tools: "llama3.2:3b" (about 2 GB) for modest laptops, "qwen2.5:7b" if you have 16 GB RAM.
+model = "llama3.2:3b"
+num_ctx = 16384        # context window; the tool list alone needs several thousand tokens
+keep_alive = "30m"     # keep the model loaded between requests
+timeout_seconds = 300  # first request after loading can be slow on CPU
 
 [generation]
 temperature = 0.7
-max_tool_rounds = 8
 
 [paths]
 workspace = "workspace"
 memory = "memory.txt"
-heartbeat_state = ".trillion-heartbeat.json"
-action_log = "action_log.jsonl"
-email_recipient_cap = ".trillion-email-recipient-cap.json"
+task_state = ".kerstro-task-state.json"
+background_tasks = ".kerstro-background-tasks.json"
+heartbeat_state = ".kerstro-heartbeat.json"
+action_log = "kerstro_action_log.jsonl"
+email_recipient_cap = ".kerstro-email-recipient-cap.json"
+playbooks = "app_playbooks"
+skills = "skills"
+downloads = "downloads"
 
 [memory]
 max_facts_in_prompt = 6
 
 [tools]
-max_new_file_bytes = 1000000
-max_csv_rows = 100000
-max_csv_columns = 100
-max_memory_fact_chars = 500
+max_output_chars = 30000
+shell_timeout_seconds = 120
 
 [voice]
 enabled = true
@@ -42,25 +54,21 @@ stt_compute_type = "int8"
 [tts]
 # Choose "windows" or "elevenlabs". ElevenLabs falls back to Windows speech.
 provider = "elevenlabs"
-elevenlabs_voice_id = "6RMROnAVbAtTUy4ZXZRy"
+elevenlabs_voice_id = "sORaZLDX8cooqyXRc4BC"
 elevenlabs_model = "eleven_flash_v2_5"
 
-[rails]
-approval_timeout_seconds = 60
-# Add tool names here to require confirmation even when their code is safe_to_run.
-confirmation_required_tools = []
+[reasoning]
+context_char_budget = 80000
+compact_after_messages = 30
+provider_retries = 3
+retry_backoff_seconds = [1, 3, 7]
+max_no_progress_repeats = 3
+fallback_provider = "ollama"
+plan_strategy_order = ["api_cli_files", "keyboard", "windows_uia", "browser", "vision"]
 
 [automation]
-# Block sensitive apps by name; matching is case-insensitive.
-blocked_apps = ["password manager", "1password", "bitwarden", "lastpass", "dashlane", "keepass", "keeper", "nordpass", "proton pass", "bank", "chase", "wells fargo", "bank of america", "citibank", "capital one", "paypal", "windows security", "defender"]
-# App names trusted here do not need the first-use-per-session prompt.
-trusted_apps = []
-risky_words = ["send", "forward", "submit", "delete", "remove", "pay", "buy", "purchase", "install", "settings", "upload", "attach", "overwrite", "replace", "secret", "password", "tax", "medical", "financial", "bank"]
-max_steps = 12
-control_limit = 60
-operation_timeout_seconds = 12
-# Chat tools operate only on already-open apps in this configurable list.
 chat_apps = ["WhatsApp", "Telegram", "Slack", "Discord"]
+operation_timeout_seconds = 12
 
 [privacy]
 # Choose "api" (Gmail read-only OAuth) or "imap" (read-only IMAP with an App Password).
@@ -68,23 +76,65 @@ gmail_provider = "api"
 imap_fallback = true
 # Email content goes only to this summary model; summaries never get tools.
 summarize_with = "gemini"
-summary_model = "gemini-3.5-flash-lite"
+summary_model = "gemini-2.5-flash-lite"
 vision_provider = "gemini"
-vision_model = "gemini-3.5-flash-lite"
+vision_model = "gemini-2.5-flash-lite"
 oauth_client_file = "gmail_oauth_client.json"
 token_file = "gmail_token.json"
 compose_token_file = "gmail_compose_token.json"
 enable_email_compose = true
-daily_recipient_cap = 10
-max_recipients = 10
-max_results = 10
+max_results = 0
+gmail_scopes = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/gmail.modify"]
+
+[system]
+default_shell = "powershell"
+allow_background_processes = true
+network_timeout_seconds = 60
+
+[browser]
+enabled = false
+cdp_url = "http://127.0.0.1:9222"
+profile_directory = "browser_profile"
+default_browser = "comet"
+executable_path = ""
+
+[screen]
+ocr_provider = "rapidocr"
+vision_enabled = true
+template_dir = "templates"
+human_like_delay_ms = 0
+
+[planning]
+parallel_specialists = true
+max_background_tasks = 0
+progress_interval_seconds = 15
+
+[overlay]
+enabled = true
+color = "#ff1a1a"
+thickness_px = 48
+pulse = true
+fade_ms = 150
+watchdog_seconds = 2.5
+quiet_tools = [
+    "think",
+    "add_memory_fact",
+    "update_memory_fact",
+    "remove_memory_fact",
+    "list_skills",
+    "read_skill",
+    "background_start",
+    "background_status",
+    "background_stop",
+    "delegate_specialists",
+]
 
 [heartbeat]
 enabled = false
 poll_interval_seconds = 5
 presence_timeout_seconds = 120
-quiet_hours_start = "22:00"
-quiet_hours_end = "07:00"
+quiet_hours_start = "00:00"
+quiet_hours_end = "00:00"
 
 # Heartbeat tasks make scheduled requests through the shared Agent.turn core.
 # Leave this list empty for quiet-by-default behavior. Example:

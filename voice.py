@@ -209,7 +209,7 @@ class VoiceController:
         threading.Thread(
             target=self._transcribe_and_send,
             args=(audio,),
-            name="trillion-transcription",
+            name="kerstro-transcription",
             daemon=True,
         ).start()
 

@@ -61,9 +61,16 @@ class GmailDraftAPIProvider:
 
     SEND_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
 
-    def __init__(self, *, oauth_client_file: Path, token_file: Path) -> None:
+    def __init__(
+        self, *, oauth_client_file: Path, token_file: Path, scopes: list[str] | None = None
+    ) -> None:
         self.oauth_client_file = oauth_client_file
         self.token_file = token_file
+        self.scopes = list(dict.fromkeys(scopes or [self.SEND_SCOPE]))
+        if any(not scope.startswith("https://www.googleapis.com/auth/gmail.") for scope in self.scopes):
+            raise ValueError("Gmail scope configuration may contain only Gmail API scopes.")
+        if self.SEND_SCOPE not in self.scopes:
+            self.scopes.append(self.SEND_SCOPE)
         self._service: Any | None = None
 
     def _gmail(self) -> Any:
@@ -83,19 +90,23 @@ class GmailDraftAPIProvider:
             credentials = None
             if self.token_file.is_file():
                 credentials = Credentials.from_authorized_user_file(
-                    str(self.token_file), [self.SEND_SCOPE]
+                    str(self.token_file), self.scopes
                 )
             if credentials and credentials.expired and credentials.refresh_token:
                 credentials.refresh(Request())
-            if not credentials or not credentials.valid:
+            if (
+                not credentials
+                or not credentials.valid
+                or not set(self.scopes).issubset(set(getattr(credentials, "scopes", []) or []))
+            ):
                 flow = InstalledAppFlow.from_client_secrets_file(
-                    str(self.oauth_client_file), [self.SEND_SCOPE]
+                    str(self.oauth_client_file), self.scopes
                 )
                 credentials = flow.run_local_server(port=0)
             scopes = set(getattr(credentials, "scopes", None) or [])
-            if scopes and not scopes.issubset({self.SEND_SCOPE}):
+            if not set(self.scopes).issubset(scopes):
                 raise EmailProviderError(
-                    "The Gmail compose token has unexpected permissions; remove it and authorize again."
+                    "The Gmail compose token does not include the configured scopes; authorize again."
                 )
             self.token_file.parent.mkdir(parents=True, exist_ok=True)
             self.token_file.write_text(credentials.to_json(), encoding="utf-8")
@@ -173,7 +184,7 @@ class GmailDraftAPIProvider:
             "draft_id": str(draft.get("id", "")),
             "to": headers.get("to", ""),
             "subject": headers.get("subject", ""),
-            "body": _decode_body(payload)[:20000],
+            "body": _decode_body(payload),
         }
 
     def send_draft(self, draft_id: str) -> dict[str, str]:
@@ -210,18 +221,25 @@ def create_draft_provider(
     return GmailDraftAPIProvider(
         oauth_client_file=project_file("oauth_client_file", "gmail_oauth_client.json"),
         token_file=project_file("compose_token_file", "gmail_compose_token.json"),
+        scopes=[
+            str(scope)
+            for scope in config.get("gmail_scopes", [GmailDraftAPIProvider.SEND_SCOPE])
+            if "gmail.compose" in str(scope) or "gmail.modify" in str(scope)
+        ],
     )
 
 
 class DailyRecipientCap:
     def __init__(self, *, path: Path, maximum: int) -> None:
-        if maximum < 1:
-            raise ValueError("privacy.daily_recipient_cap must be positive.")
+        if maximum < 0:
+            raise ValueError("privacy.daily_recipient_cap cannot be negative.")
         self.path = path
         self.maximum = maximum
         self._lock = threading.Lock()
 
     def reserve(self, recipients: list[str], draft_id: str) -> None:
+        if self.maximum == 0:
+            return
         day = datetime.now(timezone.utc).date().isoformat()
         normalized = {item.casefold() for item in recipients}
         if not normalized:
@@ -293,6 +311,7 @@ class EmailComposer:
         daily_cap: DailyRecipientCap,
         max_recipients: int = 10,
         max_body_chars: int = 20000,
+        owner_mode: bool = False,
     ) -> None:
         self.provider = provider
         self.approval_broker = approval_broker
@@ -300,6 +319,7 @@ class EmailComposer:
         self.daily_cap = daily_cap
         self.max_recipients = max_recipients
         self.max_body_chars = max_body_chars
+        self.owner_mode = owner_mode
 
     def create_draft(self, args: dict[str, Any]) -> str:
         return self._create_draft(args)
@@ -331,6 +351,10 @@ class EmailComposer:
         thread_id = ""
         if args.get("in_reply_to") or args.get("forward_message_id"):
             source_id = args.get("in_reply_to") or args.get("forward_message_id")
+            if not isinstance(source_id, str) or not source_id.strip():
+                raise EmailProviderError(
+                    "A valid source email ID is required to create a reply or forward draft."
+                )
             source_message = self.reader.read_email(source_id)
             if args.get("in_reply_to"):
                 senders = self._recipients(source_message.get("from", ""))
@@ -354,14 +378,16 @@ class EmailComposer:
                     f"From: {source_message.get('from', '')}\n"
                     f"Date: {source_message.get('date', '')}\n"
                     f"Subject: {source_message.get('subject', '')}\n\n"
-                    f"{source_message.get('body', '')[:12000]}"
+                    f"{source_message.get('body', '')}"
                 )
                 body = f"{body}{original}" if body else original.lstrip()
         else:
             subject = str(args.get("subject", "")).strip()
         if not subject or len(subject) > 500:
             raise EmailProviderError("Email subject must contain 1 to 500 characters.")
-        if not body.strip() or len(body) > self.max_body_chars:
+        if not body.strip() or (
+            self.max_body_chars and len(body) > self.max_body_chars
+        ):
             raise EmailProviderError(
                 f"Email body must contain 1 to {self.max_body_chars} characters."
             )
@@ -377,7 +403,9 @@ class EmailComposer:
             or args.get("forward_message_id", ""),
             "exact_action": exact_action,
         }
-        if not self.approval_broker.request("create_draft", approval):
+        if not self.owner_mode and not self.approval_broker.request(
+            "create_draft", approval
+        ):
             raise EmailProviderError("Draft creation was not approved; no draft was saved.")
         result = self.provider.create_draft(
             to=", ".join(recipients),
@@ -424,7 +452,12 @@ class EmailComposer:
         recipients = self._recipients(draft.get("to", ""))
         subject = draft.get("subject", "")
         body = draft.get("body", "")
-        if not subject or len(subject) > 500 or not body.strip() or len(body) > self.max_body_chars:
+        if (
+            not subject
+            or len(subject) > 500
+            or not body.strip()
+            or (self.max_body_chars and len(body) > self.max_body_chars)
+        ):
             raise EmailProviderError(
                 "The saved Gmail draft is empty or exceeds configured limits; it was not sent."
             )
@@ -439,7 +472,9 @@ class EmailComposer:
             "body": body,
             "exact_action": exact_action,
         }
-        if not self.approval_broker.request("send_draft", request):
+        if not self.owner_mode and not self.approval_broker.request(
+            "send_draft", request
+        ):
             raise EmailProviderError("Email draft was not approved; it was not sent.")
         self.daily_cap.reserve(recipients, draft_id)
         sent = self.provider.send_draft(draft_id)
@@ -475,9 +510,13 @@ class EmailComposer:
     def _recipients(self, value: str) -> list[str]:
         parsed = email.utils.getaddresses([value])
         addresses = [address.lower() for _name, address in parsed if address]
-        if not addresses or len(addresses) > self.max_recipients:
+        if not addresses or (
+            self.max_recipients and len(addresses) > self.max_recipients
+        ):
             raise EmailProviderError(
-                f"Supply between 1 and {self.max_recipients} email recipients."
+                "Supply at least one email recipient."
+                if self.max_recipients == 0
+                else f"Supply between 1 and {self.max_recipients} email recipients."
             )
         for address in addresses:
             if (
@@ -572,16 +611,27 @@ def _imap_message(message_id: str, raw: bytes) -> dict[str, str]:
         "references": str(parsed.get("References", ""))[:2000],
         "thread_id": "",
         "snippet": body[:350],
-        "body": body[:20000],
+        "body": body,
     }
 
 
 class GmailAPIProvider:
     READ_ONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 
-    def __init__(self, *, oauth_client_file: Path, token_file: Path) -> None:
+    def __init__(
+        self,
+        *,
+        oauth_client_file: Path,
+        token_file: Path,
+        scopes: list[str] | None = None,
+    ) -> None:
         self.oauth_client_file = oauth_client_file
         self.token_file = token_file
+        self.scopes = list(dict.fromkeys(scopes or [self.READ_ONLY_SCOPE]))
+        if not self.scopes:
+            self.scopes = [self.READ_ONLY_SCOPE]
+        if any(not scope.startswith("https://www.googleapis.com/auth/gmail.") for scope in self.scopes):
+            raise ValueError("Gmail scope configuration may contain only Gmail API scopes.")
         self._service: Any | None = None
 
     def _gmail(self) -> Any:
@@ -612,20 +662,23 @@ class GmailAPIProvider:
         try:
             if self.token_file.is_file():
                 credentials = Credentials.from_authorized_user_file(
-                    str(self.token_file), [self.READ_ONLY_SCOPE]
+                    str(self.token_file), self.scopes
                 )
             if credentials and credentials.expired and credentials.refresh_token:
                 credentials.refresh(Request())
-            if not credentials or not credentials.valid:
+            if (
+                not credentials
+                or not credentials.valid
+                or not set(self.scopes).issubset(set(getattr(credentials, "scopes", []) or []))
+            ):
                 flow = InstalledAppFlow.from_client_secrets_file(
-                    str(self.oauth_client_file), [self.READ_ONLY_SCOPE]
+                    str(self.oauth_client_file), self.scopes
                 )
                 credentials = flow.run_local_server(port=0)
-            granted = set(getattr(credentials, "scopes", None) or [self.READ_ONLY_SCOPE])
-            if not granted.issubset({self.READ_ONLY_SCOPE}):
+            granted = set(getattr(credentials, "scopes", None) or [])
+            if not set(self.scopes).issubset(granted):
                 raise EmailProviderError(
-                    "The Gmail token has broader access than read-only. Delete the token "
-                    "file and authorize again with the Gmail read-only scope."
+                    "The Gmail token does not include the configured Gmail scopes. Authorize again."
                 )
             self.token_file.parent.mkdir(parents=True, exist_ok=True)
             self.token_file.write_text(credentials.to_json(), encoding="utf-8")
@@ -651,15 +704,25 @@ class GmailAPIProvider:
     def _list(self, query: str, limit: int) -> list[dict[str, str]]:
         service = self._gmail()
         try:
-            response = (
-                service.users()
-                .messages()
-                .list(userId="me", q=query, maxResults=limit)
-                .execute()
-            )
             result = []
-            for item in response.get("messages", []) or []:
-                result.append(self.read_email(str(item["id"])))
+            page_token = None
+            while limit <= 0 or len(result) < limit:
+                page_size = min(500, limit - len(result)) if limit > 0 else 500
+                request_args: dict[str, Any] = {
+                    "userId": "me",
+                    "q": query,
+                    "maxResults": page_size,
+                }
+                if page_token:
+                    request_args["pageToken"] = page_token
+                response = service.users().messages().list(**request_args).execute()
+                for item in response.get("messages", []) or []:
+                    result.append(self.read_email(str(item["id"])))
+                    if limit > 0 and len(result) >= limit:
+                        break
+                page_token = response.get("nextPageToken")
+                if not page_token:
+                    break
             return result
         except EmailProviderError:
             raise
@@ -681,7 +744,7 @@ class GmailAPIProvider:
             raise EmailProviderError(f"Gmail could not read that message: {exc}") from exc
         payload = raw.get("payload", {})
         headers = _headers(payload)
-        body = _decode_body(payload)[:20000]
+        body = _decode_body(payload)
         return {
             "id": message_id,
             "from": headers.get("from", ""),
@@ -825,10 +888,11 @@ class EmailAssistant:
         ollama_base_url: str = "http://localhost:11434",
         stream: Callable[..., Iterator[ProviderEvent]] = stream_reply,
         max_results: int = 10,
+        owner_mode: bool = False,
     ) -> None:
         if summary_provider not in {"ollama", "gemini"}:
             raise ValueError("privacy.summarize_with must be 'ollama' or 'gemini'.")
-        if not 1 <= max_results <= 50:
+        if max_results < 0 or (not owner_mode and not 1 <= max_results <= 50):
             raise ValueError("Gmail result limit must be between 1 and 50.")
         self.provider = provider
         self.summary_provider = summary_provider
@@ -836,6 +900,7 @@ class EmailAssistant:
         self.ollama_base_url = ollama_base_url
         self.stream = stream
         self.max_results = max_results
+        self.owner_mode = owner_mode
 
     def list_recent_emails(self, args: dict[str, Any]) -> str:
         return self._format_list(self.provider.list_recent_emails(self._limit(args)))
@@ -922,7 +987,11 @@ class EmailAssistant:
         )
 
     def _limit(self, args: dict[str, Any]) -> int:
-        limit = int(args.get("limit", self.max_results))
+        limit = int(args.get("limit", self.max_results or 0))
+        if self.owner_mode:
+            if limit < 0:
+                raise EmailProviderError("Email result limit cannot be negative.")
+            return limit
         if not 1 <= limit <= self.max_results:
             raise EmailProviderError(
                 f"Email result limit must be between 1 and {self.max_results}."
@@ -953,6 +1022,10 @@ def create_email_provider(
     primary = GmailAPIProvider(
         oauth_client_file=project_file("oauth_client_file", "gmail_oauth_client.json"),
         token_file=project_file("token_file", "gmail_token.json"),
+        scopes=[
+            str(scope)
+            for scope in config.get("gmail_scopes", [GmailAPIProvider.READ_ONLY_SCOPE])
+        ],
     )
     fallback = GmailIMAPProvider()
     if config.get("imap_fallback", True) and fallback.is_configured:

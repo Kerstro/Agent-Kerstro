@@ -1,4 +1,4 @@
-"""Start Trillion in text-plus-push-to-talk voice mode."""
+"""Start Kerstro Automatos 2.0 in text-plus-push-to-talk voice mode."""
 
 from runtime import run
 

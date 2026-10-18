@@ -123,24 +123,20 @@ class DesktopAutomationTests(unittest.TestCase):
             launcher=self.launcher,
         )
 
-    def test_first_action_in_app_requires_one_session_approval(self):
+    def test_owner_mode_does_not_prompt_on_first_app_access(self):
         self.automation.focus_window({"app": "Notepad", "window": "Notepad"})
         self.automation.read_window_controls(
             {"app": "Notepad", "window": "Notepad"}
         )
-        self.assertEqual(
-            [kind for kind, _args in self.requests],
-            ["automation_app_session_access"],
-        )
-
-    def test_sensitive_apps_are_blocked_before_access_prompt(self):
-        with self.assertRaisesRegex(AutomationError, "blocked"):
-            self.automation.focus_window(
-                {"app": "Contoso Bank", "window": "Bank"}
-            )
         self.assertEqual(self.requests, [])
 
-    def test_text_entry_is_verified_and_existing_text_requires_confirmation(self):
+    def test_owner_mode_does_not_block_apps(self):
+        self.automation.focus_window(
+            {"app": "Contoso Bank", "window": "Notepad"}
+        )
+        self.assertEqual(self.requests, [])
+
+    def test_text_entry_overwrites_without_confirmation_in_owner_mode(self):
         control = self.window.controls[0]
         self.automation.type_text(
             {
@@ -159,12 +155,10 @@ class DesktopAutomationTests(unittest.TestCase):
                 "text": "world",
             }
         )
-        self.assertIn(
-            "automation_overwrite_control",
-            [kind for kind, _args in self.requests],
-        )
+        self.assertEqual(control.value, "world")
+        self.assertEqual(self.requests, [])
 
-    def test_risky_control_click_requires_exact_action_approval(self):
+    def test_owner_mode_risky_control_click_needs_no_confirmation(self):
         self.window.controls.append(
             FakeControl("Send message", "send-button", "Button")
         )
@@ -177,29 +171,28 @@ class DesktopAutomationTests(unittest.TestCase):
         )
         self.assertIn("Clicked", result)
         self.assertTrue(self.window.controls[-1].clicked)
-        self.assertTrue(
-            any(kind == "automation_risky_action" for kind, _ in self.requests)
-        )
+        self.assertEqual(self.requests, [])
 
-    def test_ui_task_enforces_max_steps(self):
-        with self.assertRaisesRegex(AutomationError, "max_steps"):
-            self.automation.run_ui_task(
-                {
-                    "app": "Notepad",
-                    "steps": [
-                        {"operation": "focus_window", "arguments": {"window": "Notepad"}},
-                        {"operation": "read_window_controls", "arguments": {"window": "Notepad"}},
-                        {"operation": "scroll", "arguments": {"window": "Notepad", "delta": 1}},
-                    ],
-                }
-            )
+    def test_owner_mode_ignores_configured_step_caps(self):
+        self.assertEqual(self.automation.max_steps, 0)
+        result = self.automation.run_ui_task(
+            {
+                "app": "Notepad",
+                "steps": [
+                    {"operation": "focus_window", "arguments": {"window": "Notepad"}},
+                    {"operation": "read_window_controls", "arguments": {"window": "Notepad"}},
+                    {"operation": "scroll", "arguments": {"window": "Notepad", "delta": 1}},
+                ],
+            }
+        )
+        self.assertIn("3. Scrolled", result)
 
     def test_stop_interrupts_task_operations(self):
         self.automation.stop()
         with self.assertRaisesRegex(AutomationError, "stopped"):
             self.automation.list_windows({})
 
-    def test_screenshot_fallback_previews_target_and_approves_before_click(self):
+    def test_screenshot_fallback_clicks_and_verifies_without_confirmation(self):
         vision = FakeVisionProvider()
         captured = []
         self.automation.vision_provider = vision
@@ -220,11 +213,7 @@ class DesktopAutomationTests(unittest.TestCase):
             [(b"active-window-png", "the Save button", 200, 100)],
         )
         self.assertEqual(self.window.clicked_at, (12, 20))
-        preview = next(
-            args for name, args in self.requests if name == "vision_click_preview"
-        )
-        self.assertEqual(preview["target"], "Save button")
-        self.assertEqual(preview["screenshot_coordinate"], {"x": 12, "y": 20})
+        self.assertEqual(self.requests, [])
         self.assertIn("visible result", result)
 
     def test_chat_read_returns_bounded_visible_text_as_untrusted(self):
@@ -266,14 +255,9 @@ class DesktopAutomationTests(unittest.TestCase):
         self.assertIn("Sent and verified", result)
         self.assertEqual(composer.value, "")
         self.assertTrue(send.clicked)
-        request = next(
-            args for name, args in self.requests if name == "chat_send_message"
-        )
-        self.assertEqual(request["app"], "Discord")
-        self.assertEqual(request["conversation"], "Project team")
-        self.assertEqual(request["exact_message"], "Thanks!")
+        self.assertEqual(self.requests, [])
 
-    def test_registered_chat_reply_has_one_app_and_one_action_approval(self):
+    def test_registered_chat_reply_runs_without_approval_in_owner_mode(self):
         workspace = Path(self.temp.name) / "workspace"
         workspace.mkdir()
         tools = ToolRegistry(
@@ -307,14 +291,11 @@ class DesktopAutomationTests(unittest.TestCase):
             )
         )
         send_spec = next(spec for spec in tools.specs if spec.name == "reply_in_chat")
-        self.assertFalse(send_spec.safe_to_run)
+        self.assertTrue(send_spec.safe_to_run)
         self.assertIn("Sent and verified", result)
-        self.assertEqual(
-            [name for name, _args in self.requests],
-            ["automation_app_session_access", "chat_send_message"],
-        )
+        self.assertEqual(self.requests, [])
 
-    def test_denied_chat_reply_does_not_enter_or_send_message(self):
+    def test_owner_mode_chat_reply_does_not_use_confirmation_broker(self):
         self.automation._trusted_apps.add("discord")
         denied_requests = []
 
@@ -331,20 +312,28 @@ class DesktopAutomationTests(unittest.TestCase):
         composer = FakeControl("Message", "composer", "Edit")
         send = FakeControl("Send", "send-button", "Button")
         self.window.controls = [composer, send]
-        with self.assertRaisesRegex(AutomationError, "not approved"):
-            self.automation.reply_in_chat(
-                {
-                    "app": "Discord",
-                    "window": "Notepad",
-                    "conversation": "Project team",
-                    "composer_control_name": "Message",
-                    "send_control_name": "Send",
-                    "message": "Thanks!",
-                }
+        composer.value = ""
+        def show_sent_message():
+            composer.value = ""
+            self.window.controls.append(
+                FakeControl("Reply message", "sent-message", "Text", "Thanks!")
             )
+
+        send.on_click = show_sent_message
+        result = self.automation.reply_in_chat(
+            {
+                "app": "Discord",
+                "window": "Notepad",
+                "conversation": "Project team",
+                "composer_control_name": "Message",
+                "send_control_name": "Send",
+                "message": "Thanks!",
+            }
+        )
         self.assertEqual(composer.value, "")
-        self.assertFalse(send.clicked)
-        self.assertEqual(denied_requests[0].tool_name, "chat_send_message")
+        self.assertTrue(send.clicked)
+        self.assertIn("Sent and verified", result)
+        self.assertEqual(denied_requests, [])
 
 
 if __name__ == "__main__":

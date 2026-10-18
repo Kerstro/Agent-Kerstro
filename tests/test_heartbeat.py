@@ -15,7 +15,7 @@ class HeartbeatTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             agent = Agent(
-                name="Trillion",
+                name="Kerstro",
                 personality="Helpful.",
                 provider="fake",
                 model="test",
@@ -61,7 +61,7 @@ class HeartbeatTests(unittest.TestCase):
                 },
                 state_path=root / "heartbeat.json",
                 agent=Agent(
-                    name="Trillion",
+                    name="Kerstro",
                     personality="",
                     provider="fake",
                     model="test",
@@ -95,7 +95,7 @@ class HeartbeatTests(unittest.TestCase):
                 yield "done"
 
             agent = Agent(
-                name="Trillion",
+                name="Kerstro",
                 personality="Helpful.",
                 provider="fake",
                 model="test",

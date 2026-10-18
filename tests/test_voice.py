@@ -62,10 +62,10 @@ class VoiceControllerTests(unittest.TestCase):
             stop=Mock(),
         )
         self.pynput = types.ModuleType("pynput")
-        self.pynput.keyboard = self.keyboard
+        self.pynput.__dict__["keyboard"] = self.keyboard
         self.speech = SpeechOutput()
         self.cancel = Mock()
-        self.controller = None
+        self.controller: VoiceController
         self.modules = {
             "pynput": self.pynput,
             "sounddevice": self.sounddevice,

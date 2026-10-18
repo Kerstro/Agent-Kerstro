@@ -11,6 +11,7 @@ from google.genai import types
 from contracts import ToolCall, ToolSpec
 from providers import (
     ProviderError,
+    _google_api_key,
     _gemini_contents,
     _ollama_messages,
     _stream_gemini,
@@ -204,7 +205,7 @@ class ProviderTests(unittest.TestCase):
             )
         )
         with (
-            patch.dict(os.environ, {"GOOGLE_API_KEY": "test-only"}),
+            patch.dict(os.environ, {"GOOGLE_API_KEY": "AIza" + "x" * 30}),
             patch("google.genai.Client", return_value=client),
         ):
             events = list(_stream_gemini("system", [], "test-model", 0.5, []))
@@ -251,6 +252,40 @@ class ProviderTests(unittest.TestCase):
             with self.assertRaisesRegex(ProviderError, "GOOGLE_API_KEY is missing"):
                 list(_stream_gemini("system", [], "test-model", 0.7, []))
 
+    def test_gemini_malformed_key_is_reported_without_network_access(self):
+        with patch.dict(os.environ, {"GOOGLE_API_KEY": "AIza-has a space-and-comment"}):
+            with self.assertRaisesRegex(ProviderError, "looks malformed") as error:
+                _google_api_key()
+        self.assertFalse(error.exception.retryable)
+
+    def test_newer_google_key_format_is_accepted(self):
+        with patch.dict(os.environ, {"GOOGLE_API_KEY": "AQ.A" + "x" * 49}):
+            self.assertTrue(_google_api_key().startswith("AQ."))
+
+    def test_each_provider_gets_its_own_model_name(self):
+        import providers
+
+        providers.configure_providers(
+            {"name": "gemini", "model": "gemini-test", "ollama": {"model": "llama-test", "num_ctx": 8192}}
+        )
+        seen = {}
+
+        def fake_ollama(system, messages, model, temperature, base_url, tools):
+            seen["ollama"] = model
+            yield "ok"
+
+        def fake_gemini(system, messages, model, temperature, tools):
+            seen["gemini"] = model
+            yield "ok"
+
+        with patch.object(providers, "_stream_ollama", fake_ollama), patch.object(
+            providers, "_stream_gemini", fake_gemini
+        ):
+            list(providers.stream_reply("s", [], provider="gemini", model="gemini-test"))
+            list(providers.stream_reply("s", [], provider="ollama", model="gemini-test"))
+        providers._MODEL_OVERRIDES.clear()
+        self.assertEqual(seen, {"gemini": "gemini-test", "ollama": "llama-test"})
+
     def test_provider_tool_schemas_are_registered_with_types(self):
         tool = ToolSpec(
             "echo",
@@ -275,8 +310,10 @@ class ProviderTests(unittest.TestCase):
                 }
             ]
         )
+        tools = config.tools or []
+        function_declarations = tools[0].function_declarations or []
         self.assertEqual(
-            config.tools[0].function_declarations[0].name, "echo"
+            function_declarations[0].name, "echo"
         )
 
 

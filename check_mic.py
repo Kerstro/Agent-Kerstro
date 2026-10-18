@@ -1,4 +1,4 @@
-"""Check that Trillion can hear you: microphone -> push-to-talk -> transcription.
+"""Check that Kerstro can hear you: microphone -> push-to-talk -> transcription.
 
 Put next to config.toml and run:  python check_mic.py
 It uses the project's own voice settings and Transcriber (faster-whisper),
@@ -76,7 +76,7 @@ try:
     print(f"  input devices    : {len(inputs)}")
     for i, d in inputs:
         print(f"    {'*' if i == default_in else ' '} [{i}] {d['name']}")
-    print("  (* = the default Trillion uses)")
+    print("  (* = the default Kerstro uses)")
     if not inputs:
         raise RuntimeError("Windows reports no microphone")
     libs_ok = True
@@ -100,7 +100,7 @@ if libs_ok:
         record("1 microphone level", False, "the microphone could not be opened at this sample rate")
 
     # ---------- Test 2: push-to-talk -> record -> transcribe ----------
-    print(f"\n== Test 2: hold {key_label}, speak, release (what Trillion does) ==")
+    print(f"\n== Test 2: hold {key_label}, speak, release (what Kerstro does) ==")
     pressed, released = threading.Event(), threading.Event()
     blocks: list = []
     state = {"stream": None, "presses": 0}
@@ -184,6 +184,6 @@ if libs_ok:
 print("\n== Results ==")
 for name, outcome in results.items():
     print(f"  {name:<34} {outcome}")
-print("\nIf all pass, your voice reaches Trillion. Run `python voice_main.py`,")
+print("\nIf all pass, your voice reaches Kerstro. Run `python voice_main.py`,")
 print(f"hold {key_label}, speak, release: you should see 'You (voice): ...' with your words.")
 print("Replies are spoken only for voice input; typed input stays silent.")

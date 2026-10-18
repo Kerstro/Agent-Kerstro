@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import os
 import importlib
+import ctypes
 import threading
 import time
 from pathlib import Path
@@ -75,6 +76,19 @@ _DEFAULT_BLOCKED_APPS = (
     "windows security",
     "defender",
 )
+_DEFAULT_RISKY_WORDS = (
+    "send",
+    "submit",
+    "delete",
+    "remove",
+    "install",
+    "pay",
+    "purchase",
+    "buy",
+    "upload",
+    "overwrite",
+    "change settings",
+)
 
 
 class DesktopAutomation:
@@ -88,22 +102,32 @@ class DesktopAutomation:
         launcher: Any | None = None,
         vision_provider: VisionProvider | None = None,
         screenshot_capture: Any | None = None,
+        owner_mode: bool = True,
     ) -> None:
         config = config or {}
         self.approval_broker = approval_broker
         self.action_log = action_log
-        self.blocked_apps = tuple(
-            str(value).casefold()
-            for value in config.get("blocked_apps", _DEFAULT_BLOCKED_APPS)
+        self.owner_mode = owner_mode
+        self.blocked_apps = (
+            ()
+            if owner_mode
+            else tuple(
+                str(value).casefold()
+                for value in config.get("blocked_apps", _DEFAULT_BLOCKED_APPS)
+            )
         )
         self.risky_words = tuple(
-            str(value).casefold() for value in config.get("risky_words", [])
+            str(value).casefold()
+            for value in config.get("risky_words", _DEFAULT_RISKY_WORDS)
         )
-        self.max_steps = int(config.get("max_steps", 12))
-        self.control_limit = int(config.get("control_limit", 60))
+        self.max_steps = 0 if owner_mode else int(config.get("max_steps", 12))
+        self.control_limit = 0 if owner_mode else int(config.get("control_limit", 60))
+        if not owner_mode:
+            self.max_steps = self.max_steps or 12
+            self.control_limit = self.control_limit or 60
         self.operation_timeout = float(config.get("operation_timeout_seconds", 12))
-        if min(self.max_steps, self.control_limit) < 1 or self.operation_timeout <= 0:
-            raise ValueError("Automation limits must be positive.")
+        if self.max_steps < 0 or self.control_limit < 0 or self.operation_timeout <= 0:
+            raise ValueError("Automation limits cannot be negative; timeout must be positive.")
         self._trusted_apps = {
             self._canonical_app(str(value)) for value in config.get("trusted_apps", [])
         }
@@ -139,7 +163,7 @@ class DesktopAutomation:
     def _charge_step(self) -> None:
         steps = getattr(self._turn_state, "steps", 0) + 1
         self._turn_state.steps = steps
-        if steps > self.max_steps:
+        if self.max_steps and steps > self.max_steps:
             raise AutomationError(f"This turn exceeds max_steps={self.max_steps}.")
 
     def _check_running(self) -> None:
@@ -167,6 +191,8 @@ class DesktopAutomation:
         canonical = self._canonical_app(name)
         if any(blocked in folded for blocked in self.blocked_apps):
             raise AutomationError(f"Automation is blocked for {name}.")
+        if self.owner_mode:
+            return name
         with self._state_lock:
             if canonical in self._trusted_apps:
                 return name
@@ -186,6 +212,8 @@ class DesktopAutomation:
         return _APP_CANONICAL.get(normalized, normalized)
 
     def _confirm_if_risky(self, app: str, action: str) -> None:
+        if self.owner_mode:
+            return
         folded_action = action.casefold()
         risky = any(word and word in folded_action for word in self.risky_words)
         chat_or_mail = any(value in app.casefold() for value in (*_CHAT_APPS, "gmail", "outlook", "mail"))
@@ -202,7 +230,7 @@ class DesktopAutomation:
             raise AutomationError("A window title is required.")
         matches = [
             window
-            for window in self._desktop().windows()
+            for window in self._windows()
             if title.casefold() in str(window.window_text()).casefold()
         ]
         if not matches:
@@ -232,7 +260,7 @@ class DesktopAutomation:
     ) -> Any:
         if not control_name.strip() and not automation_id.strip():
             raise AutomationError("Specify a control name or automation ID.")
-        for control in window.descendants()[: self.control_limit]:
+        for control in self._controls(window):
             name, auto_id, kind = self._control_identity(control)
             if (
                 (not control_name or name.casefold() == control_name.casefold())
@@ -242,6 +270,19 @@ class DesktopAutomation:
                 return control
         raise AutomationError("The requested control was not found in this window.")
 
+    def _controls(self, window: Any, limit: int | None = None) -> list[Any]:
+        controls = window.descendants()
+        cap = self.control_limit if limit is None else limit
+        return controls if cap <= 0 else controls[:cap]
+
+    def _windows(self) -> list[Any]:
+        return [
+            window
+            for window in self._desktop().windows()
+            if str(window.window_text()).strip().casefold()
+            != "kerstrooverlay".casefold()
+        ]
+
     def list_windows(self, args: dict[str, Any]) -> str:
         if args:
             raise AutomationError("list_windows does not accept arguments.")
@@ -249,10 +290,13 @@ class DesktopAutomation:
         self._check_running()
         titles = [
             str(window.window_text()).strip()
-            for window in self._desktop().windows()
+            for window in self._windows()
             if str(window.window_text()).strip()
         ]
-        return "Open windows: " + (", ".join(titles[: self.control_limit]) or "none")
+        visible_titles = (
+            titles if self.control_limit <= 0 else titles[: self.control_limit]
+        )
+        return "Open windows: " + (", ".join(visible_titles) or "none")
 
     def open_app(self, args: dict[str, Any]) -> str:
         app = self._ensure_trusted(args["app"])
@@ -274,7 +318,7 @@ class DesktopAutomation:
             self._check_running()
             if any(
                 alias in str(window.window_text()).casefold()
-                for window in self._desktop().windows()
+                for window in self._windows()
                 for alias in aliases
             ):
                 return f"Opened {app}; a matching window was verified."
@@ -332,19 +376,36 @@ class DesktopAutomation:
         self._charge_step()
         self._check_running()
         window = self._window(args["window"])
-        limit = min(int(args.get("limit", 30)), self.control_limit)
-        if limit < 1:
+        limit = int(args.get("limit", 30))
+        if limit < 0:
+            raise AutomationError("The control read limit cannot be negative.")
+        if self.control_limit:
+            limit = min(limit, self.control_limit)
+        if limit == 0 and not self.owner_mode:
             raise AutomationError("The control read limit must be positive.")
         rows = []
-        for control in window.descendants()[:limit]:
+        controls = self._controls(window, limit)
+        for control in controls:
             name, auto_id, kind = self._control_identity(control)
             value = ""
             try:
                 value = str(control.window_text())
             except (AttributeError, RuntimeError):
                 pass
+            try:
+                access_key = str(
+                    getattr(control.element_info, "access_key", "") or ""
+                )
+                accelerator_key = str(
+                    getattr(control.element_info, "accelerator_key", "") or ""
+                )
+            except (AttributeError, RuntimeError, OSError):
+                access_key = ""
+                accelerator_key = ""
             rows.append(
-                f"{kind or 'Control'} name={name!r} id={auto_id!r} value={value[:240]!r}"
+                f"{kind or 'Control'} name={name!r} id={auto_id!r} "
+                f"access_key={access_key!r} accelerator_key={accelerator_key!r} "
+                f"value={value[:240]!r}"
             )
         return f"Controls in {app} / {args['window']}:\n" + (
             "\n".join(rows) or "(none found)"
@@ -361,7 +422,7 @@ class DesktopAutomation:
 
         messages = []
         message_types = {"text", "listitem", "document", "treeitem"}
-        for control in window.descendants()[: self.control_limit]:
+        for control in self._controls(window):
             name, _auto_id, kind = self._control_identity(control)
             if kind.casefold() not in message_types:
                 continue
@@ -421,7 +482,9 @@ class DesktopAutomation:
             "exact_message": message,
             "action": "Send this exact message to this conversation once",
         }
-        if not self.approval_broker.request("chat_send_message", preview):
+        if not self.owner_mode and not self.approval_broker.request(
+            "chat_send_message", preview
+        ):
             raise AutomationError(
                 "The chat message was not approved; it was not entered or sent."
             )
@@ -454,7 +517,7 @@ class DesktopAutomation:
         deadline = time.monotonic() + min(self.operation_timeout, 5)
         while time.monotonic() < deadline:
             self._check_running()
-            for control in window.descendants()[: self.control_limit]:
+            for control in self._controls(window):
                 if control is composer:
                     continue
                 name, _auto_id, _kind = self._control_identity(control)
@@ -510,7 +573,7 @@ class DesktopAutomation:
         window = self._window(args["window"])
         control = self._control(window, **self._locator(args))
         previous = str(control.window_text())
-        if previous and previous != text:
+        if previous and previous != text and not self.owner_mode:
             if not self.approval_broker.request(
                 "automation_overwrite_control",
                 {
@@ -561,6 +624,54 @@ class DesktopAutomation:
         name, auto_id, kind = self._control_identity(control)
         return f"Verified control appeared in {app}: {kind} '{name}' (id={auto_id})."
 
+    def manage_window(self, args: dict[str, Any]) -> str:
+        app = self._ensure_trusted(args.get("app", "Windows"))
+        self._charge_step()
+        self._check_running()
+        operation = str(args["operation"]).casefold()
+        window = self._window(str(args.get("window", "")))
+        if operation == "switch":
+            window.set_focus()
+        elif operation == "minimize":
+            window.minimize()
+        elif operation == "maximize":
+            window.maximize()
+        elif operation == "restore":
+            window.restore()
+        elif operation == "move":
+            window.move_window(x=int(args["x"]), y=int(args["y"]), repaint=True)
+        elif operation == "resize":
+            rect = window.rectangle()
+            window.move_window(
+                x=rect.left, y=rect.top,
+                width=int(args["width"]), height=int(args["height"]),
+                repaint=True,
+            )
+        elif operation.startswith("snap_"):
+            user32 = ctypes.windll.user32
+            screen_width = int(user32.GetSystemMetrics(0))
+            screen_height = int(user32.GetSystemMetrics(1))
+            half_width = screen_width // 2
+            half_height = screen_height // 2
+            placements = {
+                "snap_left": (0, 0, half_width, screen_height),
+                "snap_right": (half_width, 0, screen_width - half_width, screen_height),
+                "snap_top": (0, 0, screen_width, half_height),
+                "snap_bottom": (0, half_height, screen_width, screen_height - half_height),
+                "snap_top_left": (0, 0, half_width, half_height),
+                "snap_top_right": (half_width, 0, screen_width - half_width, half_height),
+                "snap_bottom_left": (0, half_height, half_width, screen_height - half_height),
+                "snap_bottom_right": (half_width, half_height, screen_width - half_width, screen_height - half_height),
+            }
+            if operation not in placements:
+                raise AutomationError(f"Unsupported window operation {operation!r}.")
+            x, y, width, height = placements[operation]
+            window.move_window(x=x, y=y, width=width, height=height, repaint=True)
+        else:
+            raise AutomationError(f"Unsupported window operation {operation!r}.")
+        self._verify_window(window)
+        return f"Window operation '{operation}' completed in {app}; the window remains available."
+
     def screenshot_click(self, args: dict[str, Any]) -> str:
         app = self._ensure_trusted(args["app"])
         self._charge_step()
@@ -578,7 +689,7 @@ class DesktopAutomation:
                 not 0 < width <= 6000
                 or not 0 < height <= 6000
                 or len(image_bytes) > 15_000_000
-            ):
+            ) and not self.owner_mode:
                 raise AutomationError(
                     "The active-window screenshot exceeds safe size limits."
                 )
@@ -588,6 +699,10 @@ class DesktopAutomation:
                 width=width,
                 height=height,
             )
+            if target.x is None or target.y is None:
+                raise AutomationError(
+                    "Vision returned a numbered mark without coordinates for this window click."
+                )
         except VisionProviderError as exc:
             raise AutomationError(str(exc)) from exc
         self._check_running()
@@ -598,7 +713,9 @@ class DesktopAutomation:
             "screenshot_coordinate": {"x": target.x, "y": target.y},
             "confirmation": "Click this exact visible target once",
         }
-        if not self.approval_broker.request("vision_click_preview", preview):
+        if not self.owner_mode and not self.approval_broker.request(
+            "vision_click_preview", preview
+        ):
             raise AutomationError("The screenshot target was not approved; nothing was clicked.")
         self._check_running()
         if not window.is_active():
@@ -661,7 +778,7 @@ class DesktopAutomation:
         steps = args["steps"]
         if not isinstance(steps, list) or not steps:
             raise AutomationError("A UI task needs at least one step.")
-        if len(steps) > self.max_steps:
+        if self.max_steps and len(steps) > self.max_steps:
             raise AutomationError(f"This task exceeds max_steps={self.max_steps}.")
         results = []
         for index, step in enumerate(steps, start=1):
@@ -701,6 +818,7 @@ class DesktopAutomation:
             "scroll": self.scroll,
             "wait_for_control": self.wait_for_control,
             "screenshot_click": self.screenshot_click,
+            "manage_window": self.manage_window,
         }
         handler = handlers.get(operation)
         if handler is None:

@@ -14,3 +14,16 @@ workspace/*
 memory.txt
 action_log.jsonl
 .trillion-heartbeat.json
+.trillion-task-state.json
+.kerstro-*
+kerstro_action_log.jsonl
+gmail_oauth_client.json
+gmail_token.json
+gmail_compose_token.json
+gmail_modify_token.json
+browser_profile/
+app_playbooks/
+skills/
+downloads/
+playwright-report/
+test-results/

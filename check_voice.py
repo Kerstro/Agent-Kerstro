@@ -1,4 +1,4 @@
-"""Diagnose why Trillion is silent, using the project's own code and settings.
+"""Diagnose why Kerstro is silent, using the project's own code and settings.
 
 Put this file in the project folder (next to config.toml) and run:
     python check_voice.py
@@ -47,7 +47,7 @@ print(f"  ElevenLabs voice ID : {voice_id} ({'from ELEVENLABS_VOICE_ID env' if o
 print(f"  ElevenLabs model    : {model}")
 print(f"  ELEVENLABS_API_KEY  : {'set' if api_key_set else 'NOT SET'}")
 if provider == "elevenlabs" and not api_key_set:
-    print("  >> provider is 'elevenlabs' but no key is set, so Trillion falls back to the Windows voice.")
+    print("  >> provider is 'elevenlabs' but no key is set, so Kerstro falls back to the Windows voice.")
 
 for module in ("pyttsx3", "sounddevice", "numpy"):
     try:
@@ -72,13 +72,13 @@ try:
 
     t = np.linspace(0, 0.6, int(22050 * 0.6), endpoint=False)
     sounddevice.play((0.3 * np.sin(2 * np.pi * 440 * t)).astype("float32"), samplerate=22050, blocking=True)
-    record("A speaker beep", heard("a short beep"), "audio output/volume/device problem, not Trillion's speech code")
+    record("A speaker beep", heard("a short beep"), "    audio output/volume/device problem, not Kerstro's speech code")
 except Exception as exc:
     print(f"  ERROR: {type(exc).__name__}: {exc}")
     record("A speaker beep", False, "sounddevice could not play audio")
 
-# ---------- Test B: Windows voice through Trillion's own SpeechOutput ----------
-print("\n== Test B: Windows voice via Trillion's SpeechOutput, three separate turns ==")
+# ---------- Test B: Windows voice through Kerstro's own SpeechOutput ----------
+print("\n== Test B: Windows voice via Kerstro's SpeechOutput, three separate turns ==")
 try:
     from speech import SentenceSpeaker, SpeechOutput
 
@@ -149,7 +149,7 @@ else:
     except Exception as exc:
         print(f"  C1 raw request: {type(exc).__name__}: {exc}")
 
-    # C2: through Trillion's own code
+    # C2: through Kerstro's own code
     if raw_ok:
         try:
             from speech import SpeechOutput
@@ -160,12 +160,12 @@ else:
             played = eleven._speak_elevenlabs("This is the ElevenLabs voice.")
             for note in notes:
                 print(f"  notice: {note}")
-            print(f"  C2 Trillion's ElevenLabs path: {'played audio' if played else 'fell back to Windows voice'}")
+            print(f"  C2 Kerstro's ElevenLabs path: {'played audio' if played else 'fell back to Windows voice'}")
             record("C ElevenLabs", played and heard("the ElevenLabs sentence"),
                    "request worked but you heard nothing: check Test A (audio output)")
         except Exception as exc:
             print(f"  C2 ERROR: {type(exc).__name__}: {exc}")
-            record("C ElevenLabs", False, "Trillion's ElevenLabs code raised an error")
+            record("C ElevenLabs", False, "Kerstro's ElevenLabs code raised an error")
     else:
         record("C ElevenLabs", False, "ElevenLabs rejected the request; see the server message above")
 
@@ -174,8 +174,8 @@ print("\n== Results ==")
 for name, outcome in results.items():
     print(f"  {name:<26} {outcome}")
 print("\nHow to read this:")
-print("  A fails            -> Windows audio output (device, volume, Bluetooth). Not Trillion.")
+print("  A fails            -> Windows audio output (device, volume, Bluetooth). Not Kerstro.")
 print("  A ok, B fails      -> Windows voice engine; send me the lines under Test B.")
 print("  A and B ok         -> speech works; use `python voice_main.py`, hold F8 to talk.")
 print("                        (typed input is never spoken, and `main.py` has no voice)")
-print("  C fails            -> the HTTP status above says why; Trillion then falls back to Windows voice.")
+print("  C fails            -> the HTTP status above says why; Kerstro then falls back to Windows voice.")

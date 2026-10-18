@@ -27,7 +27,7 @@ class SpeechOutput:
         self,
         *,
         provider: str = "windows",
-        elevenlabs_voice_id: str = "6RMROnAVbAtTUy4ZXZRy",
+        elevenlabs_voice_id: str = "sORaZLDX8cooqyXRc4BC",
         elevenlabs_model: str = "eleven_flash_v2_5",
         on_notice: Callable[[str], None] | None = None,
     ) -> None:
@@ -113,7 +113,7 @@ class SpeechOutput:
             if self._windows_worker is None:
                 self._windows_worker = threading.Thread(
                     target=self._windows_speech_loop,
-                    name="trillion-windows-speech",
+                    name="kerstro-windows-speech",
                     daemon=True,
                 )
                 self._windows_worker.start()

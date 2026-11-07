@@ -41,6 +41,11 @@ provider behavior remain environment-dependent.
 - Read-output wrapping is centralized and idempotent; regression tests cover
   instruction detection and double wrapping.
 
+## Step 4 completion
+
+- Added `kerstro` limb namespace exports for brain, hands, eyes, memory, and
+  rails while retaining all existing top-level imports as compatibility shims.
+
 ## Step 1 completion
 
 - Full suite: 107 passed.

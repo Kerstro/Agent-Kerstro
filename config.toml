@@ -137,6 +137,9 @@ quiet_tools = [
     "delegate_specialists",
 ]
 
+[frontend]
+enabled = true
+
 [heartbeat]
 enabled = false
 poll_interval_seconds = 5

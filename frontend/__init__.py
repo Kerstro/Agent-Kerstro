@@ -1,0 +1,1 @@
+"""Kerstro desktop frontend components."""

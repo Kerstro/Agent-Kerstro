@@ -29,13 +29,20 @@ Kerstro retries transient provider errors and can fall back to Ollama.
 Text chat:
 
 ```powershell
-python main.py
+.\.venv\Scripts\python.exe main.py
 ```
+
+By default, text mode also opens a small floating Kerstro chat window. It
+streams responses and status updates while the backend works; use **Stop** to
+cancel the active turn. Disable it with `frontend.enabled = false` in
+`config.toml`. The frontend is a separate PySide6 process and communicates
+through a local JSON-lines pipe, so it does not launch files through Windows
+file associations.
 
 Voice chat:
 
 ```powershell
-python voice_main.py
+.\.venv\Scripts\python.exe voice_main.py
 ```
 
 Hold **right Ctrl** to record and release to transcribe. Local
@@ -81,7 +88,7 @@ and all local credential files private.
   executable or URI, app exploration that captures the active window and maps
   UI Automation controls/access keys into editable playbooks, and reusable
   skills.
-- **Browser:** Playwright browser attachment, tabs, DOM read, fill/click,
+- **Browser:** Playwright browser attach/launch, tabs, DOM read, fill/click,
   downloads and screenshots; free DuckDuckGo HTML search and direct page fetch.
   Comet is the default browser target. Browser automation can attach to a
   browser already running with remote debugging enabled or launch a local
@@ -131,9 +138,9 @@ stops proactive heartbeat activity and active background assistant tasks.
 
 ## Install optional browser support
 
-The Python Playwright package is in `requirements.txt`. Install a Playwright
-Chromium runtime only if you explicitly intend to launch a separate browser
-page:
+The Python Playwright package is in `requirements.txt`. If there is no
+supported browser already available by CDP, install a Playwright Chromium
+runtime with:
 
 ```powershell
 python -m playwright install chromium

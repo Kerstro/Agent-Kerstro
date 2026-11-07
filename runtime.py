@@ -106,6 +106,8 @@ class Runtime:
         self._approval_prompt_shown: set[str] = set()
         self._pending_approval_requests: dict[str, ApprovalRequest] = {}
         self._run_lock = threading.Lock()
+        self._frontend_process: subprocess.Popen[str] | None = None
+        self._frontend_lock = threading.Lock()
         rails_config = self.config.get("rails", {})
         tool_config = self.config.get("tools", {})
         if not self.owner_mode:
@@ -471,6 +473,7 @@ class Runtime:
             "Type /help for controls; /exit quits."
         )
         self._start_stop_hotkey()
+        self._start_frontend()
         if self.voice:
             try:
                 self.voice.start()
@@ -499,6 +502,7 @@ class Runtime:
                     event, payload = self.events.get(timeout=0.25)
                 except queue.Empty:
                     continue
+                self._send_frontend_event(event, payload)
                 if event == "input":
                     self._last_activity = time.monotonic()
                     running = self._handle_input(payload)
@@ -512,6 +516,11 @@ class Runtime:
                         print("[Kerstro stopped the active task.]")
                     else:
                         self._start_turn(payload, source="voice")
+                elif event == "frontend_input":
+                    self._last_activity = time.monotonic()
+                    running = self._handle_input(payload)
+                elif event == "frontend_closed":
+                    self._close_frontend()
                 elif event == "turn_started":
                     source = payload
                     print(f"\n{self.agent.name}: ", end="", flush=True)
@@ -569,7 +578,90 @@ class Runtime:
             finally:
                 self.agent.cancel()
                 self.activity_indicator.close()
+                self._close_frontend()
         print("Goodbye.")
+
+    def _start_frontend(self) -> None:
+        settings = self.config.get("frontend", {})
+        if not bool(settings.get("enabled", True)):
+            return
+        script = ROOT / "frontend" / "chat_window.py"
+        try:
+            process = subprocess.Popen(
+                [sys.executable, "-u", str(script)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=None,
+                text=True,
+                bufsize=1,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, ValueError) as exc:
+            self.events.put(("status", f"Floating UI unavailable: {exc}"))
+            return
+        self._frontend_process = process
+        threading.Thread(
+            target=self._read_frontend,
+            args=(process,),
+            name="kerstro-frontend-input",
+            daemon=True,
+        ).start()
+
+    def _read_frontend(self, process: subprocess.Popen[str]) -> None:
+        if process.stdout is None:
+            return
+        try:
+            for line in process.stdout:
+                try:
+                    message = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                message_type = message.get("type")
+                if message_type == "input":
+                    self.events.put(("frontend_input", str(message.get("text", ""))))
+                elif message_type == "closed":
+                    self.events.put(("frontend_closed", None))
+                elif message_type == "error":
+                    self.events.put(("status", str(message.get("message", "Floating UI failed."))))
+        finally:
+            if self._frontend_process is process:
+                self._frontend_process = None
+                self.events.put(("status", "Floating UI exited."))
+
+    def _send_frontend_event(self, event: str, payload: Any) -> None:
+        if event not in {"turn_started", "chunk", "turn_done", "status", "notice", "fatal", "voice_error"}:
+            return
+        process = self._frontend_process
+        if process is None or process.stdin is None:
+            return
+        if event == "chunk":
+            source, chunk = payload
+            payload = {"source": source, "text": chunk}
+        elif hasattr(payload, "request_id"):
+            payload = {"request_id": payload.request_id}
+        elif payload is None or isinstance(payload, (str, int, float, bool)):
+            pass
+        else:
+            payload = str(payload)
+        message = {"event": event, "payload": payload}
+        with self._frontend_lock:
+            try:
+                process.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
+                process.stdin.flush()
+            except (OSError, ValueError):
+                self._frontend_process = None
+
+    def _close_frontend(self) -> None:
+        process = self._frontend_process
+        if process is None:
+            return
+        self._send_frontend_event("quit", None)
+        try:
+            if process.stdin is not None:
+                process.stdin.close()
+        except (OSError, ValueError):
+            pass
+        self._frontend_process = None
 
     def run_once(self, prompt: str) -> None:
         """Execute a scheduled prompt once without waiting for console input."""
@@ -587,14 +679,12 @@ class Runtime:
         try:
             from pynput import keyboard
         except ImportError:
-            self.events.put(("status", "Global stop hotkey is unavailable; use /stop."))
+            self.events.put(
+                ("status", "Global Pause hotkey is unavailable; use /stop.")
+            )
             return
 
         def on_press(key: Any) -> None:
-            if key == keyboard.Key.esc:
-                self._halt_current_work()
-                self.events.put(("status", "Active work stopped."))
-                return
             if key == keyboard.Key.pause:
                 self._halt_current_work()
                 try:

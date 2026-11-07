@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from automation import AutomationError, DesktopAutomation
+from automation import DesktopAutomation
 from app_knowledge import AppKnowledge
 from browser_tools import BrowserTools
 from contracts import ToolCall, ToolSpec
@@ -198,8 +198,7 @@ class ToolRegistry:
                             "task_manager", "snipping_tool", "paint", "photos",
                             "microsoft_store", "workspace",
                         ]} if not self.owner_mode else {}),
-                    },
-                    "new_window": {"type": "boolean"},
+                    }
                 },
                 "required": ["app"],
                 "additionalProperties": False,
@@ -975,24 +974,18 @@ class ToolRegistry:
 
     def _open_approved_app(self, args: dict[str, Any]) -> str:
         app = args["app"]
-        new_window = bool(args.get("new_window", False))
         if app == "workspace":
             os.startfile(str(self.workspace))
             return "Opened Kerstro's workspace folder."
         if app == "browser":
             app = "comet"
         if app in WEB_APP_URLS:
-            self._open_web_app(app, new_window=new_window)
-            return f"Opened {WEB_APP_NAMES[app]} in the existing Comet window."
-        self._open_desktop_app(app, new_window=new_window)
+            self._open_web_app(app)
+            return f"Opened {WEB_APP_NAMES[app]} in Comet."
+        self._open_desktop_app(app)
         return f"Opened {self._app_display_name(app)}."
 
-    def _open_web_app(self, app: str, *, new_window: bool = False) -> None:
-        if self.browser_tools is not None:
-            self.browser_tools.browser_open(
-                {"url": WEB_APP_URLS[app], "new_page": new_window}
-            )
-            return
+    def _open_web_app(self, app: str) -> None:
         comet_path = self._find_comet_executable()
         if comet_path is not None:
             subprocess.Popen([str(comet_path), WEB_APP_URLS[app]], shell=False)
@@ -1005,13 +998,7 @@ class ToolRegistry:
             "Comet was not found. Install Comet Desktop before opening web apps."
         )
 
-    def _open_desktop_app(self, app: str, *, new_window: bool = False) -> None:
-        if not new_window and self.automation is not None:
-            try:
-                if self.automation.is_app_running(app):
-                    return
-            except (AutomationError, OSError, ImportError):
-                pass
+    def _open_desktop_app(self, app: str) -> None:
         if app == "windows_settings":
             os.startfile("ms-settings:")
             return
@@ -1027,7 +1014,7 @@ class ToolRegistry:
         if app not in APP_LABELS:
             if not self.owner_mode:
                 raise ToolError("That application is not approved.")
-            self._open_dynamic_target(app, new_window=new_window)
+            self._open_dynamic_target(app)
             return
 
         executable_path = self._find_desktop_executable(app)
@@ -1065,7 +1052,7 @@ class ToolRegistry:
         raise ToolError(f"{self._app_display_name(app)} was not found or is not installed.")
 
     @staticmethod
-    def _open_dynamic_target(target: str, *, new_window: bool = False) -> None:
+    def _open_dynamic_target(target: str) -> None:
         if target.casefold().startswith("shell:appsfolder\\"):
             os.startfile(target)
             return

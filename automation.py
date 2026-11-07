@@ -298,20 +298,16 @@ class DesktopAutomation:
         )
         return "Open windows: " + (", ".join(visible_titles) or "none")
 
-    def is_app_running(self, app: str) -> bool:
-        aliases = _APP_ALIASES.get(app.casefold(), (app.casefold(),))
-        return any(
-            alias in str(window.window_text()).casefold()
-            for window in self._windows()
-            for alias in aliases
-        )
-
     def open_app(self, args: dict[str, Any]) -> str:
         app = self._ensure_trusted(args["app"])
         self._charge_step()
         self._check_running()
-        new_window = bool(args.get("new_window", False))
-        if not new_window and self.is_app_running(app):
+        aliases = _APP_ALIASES.get(app.casefold(), (app.casefold(),))
+        if any(
+            alias in str(window.window_text()).casefold()
+            for window in self._windows()
+            for alias in aliases
+        ):
             return f"Using the existing {app} window."
         if self._launcher_override is not None:
             self._launcher_override(app)
@@ -324,7 +320,6 @@ class DesktopAutomation:
             except OSError as exc:
                 raise AutomationError(f"Windows could not open {app}: {exc}") from exc
         deadline = time.monotonic() + self.operation_timeout
-        aliases = _APP_ALIASES.get(app.casefold(), (app.casefold(),))
         while time.monotonic() < deadline:
             self._check_running()
             if any(

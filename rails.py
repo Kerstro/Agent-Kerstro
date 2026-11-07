@@ -27,6 +27,10 @@ def contains_embedded_instructions(text: str) -> bool:
 
 
 def untrusted_tool_data(text: str) -> tuple[str, bool]:
+    if text.startswith("[Untrusted tool data] ") or text.startswith(
+        "[Untrusted tool data; possible embedded instructions detected and shown as data] "
+    ):
+        return text, contains_embedded_instructions(text)
     flagged = contains_embedded_instructions(text)
     prefix = "[Untrusted tool data"
     if flagged:

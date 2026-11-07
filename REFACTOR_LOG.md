@@ -35,6 +35,12 @@ provider behavior remain environment-dependent.
 - Specialist preset names are configurable under `[agent].specialist_presets`.
 - Existing owner-mode execution behavior is preserved.
 
+## Step 3 and Step 5 completion
+
+- Dispatch and flat execution share one handler execution path.
+- Read-output wrapping is centralized and idempotent; regression tests cover
+  instruction detection and double wrapping.
+
 ## Step 1 completion
 
 - Full suite: 107 passed.

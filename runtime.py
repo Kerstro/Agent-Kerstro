@@ -259,6 +259,7 @@ class Runtime:
             screen_tools=self.screen_tools,
             browser_tools=self.browser_tools,
             document_tools=self.document_tools,
+            tool_surface=str(self.config.get("agent", {}).get("tool_surface", "flat")),
         )
         provider = self.config["provider"]
         generation = self.config["generation"]

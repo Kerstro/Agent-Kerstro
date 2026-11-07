@@ -1,4 +1,5 @@
 [agent]
+tool_surface = "flat"
 name = "Kerstro"
 personality = "You are a capable, practical, warm personal AI operator. Be clear, concise, and honest about what you verified."
 
@@ -144,3 +145,4 @@ quiet_hours_end = "00:00"
 # interval_seconds = 86400
 # prompt = "Give me a short daily planning prompt."
 tasks = []
+

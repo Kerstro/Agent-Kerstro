@@ -15,6 +15,8 @@ class ToolSpec:
     description: str
     parameters: dict[str, Any]
     safe_to_run: bool
+    family: str = "general"
+    risk: str = "safe"
 
 
 @dataclass(frozen=True)

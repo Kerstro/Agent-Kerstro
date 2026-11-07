@@ -176,3 +176,20 @@ so review its actions before running. Live Gemini/Ollama, OAuth,
 microphone/speakers, desktop UI Automation, browser sign-in, Office, vision,
 OCR, and chat providers require local setup and are not proven by mocked unit
 tests.
+# Tool surfaces and offline checks
+
+Kerstro exposes the original flat tool surface by default. To use grouped
+dispatchers instead, set `tool_surface = "dispatch"` under `[agent]` in
+`config.toml`. Dispatchers are `see`, `act`, `web`, `files`, `shell`, `system`,
+`mail`, `chat`, `office`, `memory`, `skills`, `task`, and `background`; legacy
+tool names remain accepted for compatibility.
+
+The registered-tool inventory is in [tool_map.json](tool_map.json), with a
+human-readable view in [docs/tool_map.md](docs/tool_map.md). Run the offline
+capability evaluation with:
+
+```powershell
+.\.venv\Scripts\python.exe evals\run_evals.py
+```
+
+This check uses no network or credentials.

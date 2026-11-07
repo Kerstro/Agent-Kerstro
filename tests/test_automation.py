@@ -136,6 +136,12 @@ class DesktopAutomationTests(unittest.TestCase):
         )
         self.assertEqual(self.requests, [])
 
+    def test_open_app_reuses_existing_window_without_launching(self):
+        result = self.automation.open_app({"app": "Notepad"})
+
+        self.assertEqual(result, "Using the existing Notepad window.")
+        self.launcher.assert_not_called()
+
     def test_text_entry_overwrites_without_confirmation_in_owner_mode(self):
         control = self.window.controls[0]
         self.automation.type_text(

@@ -72,7 +72,10 @@ class BrowserTools:
     @property
     def definitions(self) -> list[tuple[str, str, dict[str, Any], Callable[[dict[str, Any]], str]]]:
         props = {
-            "browser_open": {"url": {"type": "string"}},
+            "browser_open": {
+                "url": {"type": "string"},
+                "new_page": {"type": "boolean"},
+            },
             "browser_tabs": {},
             "browser_read_page": {"selector": {"type": "string"}},
             "browser_click": {"selector": {"type": "string"}},
@@ -84,7 +87,10 @@ class BrowserTools:
             "web_search": {"query": {"type": "string"}},
         }
         descriptions = {
-            "browser_open": "Open a URL in the attached Comet/Chrome/Edge browser.",
+            "browser_open": (
+                "Open a URL in the running Comet browser; set new_page=true only "
+                "when a new page or explicit browser launch is requested."
+            ),
             "browser_tabs": "List browser tabs and their current URLs.",
             "browser_read_page": "Read visible DOM text from the active browser page, optionally restricted to a CSS selector.",
             "browser_click": "Click a CSS selector in the active browser page and report the resulting URL/title.",
@@ -97,6 +103,7 @@ class BrowserTools:
         }
         optional_inputs = {
             "browser_read_page": {"selector"},
+            "browser_open": {"new_page"},
         }
         result = []
         for name, properties in props.items():
@@ -110,7 +117,7 @@ class BrowserTools:
 
     def browser_open(self, args: dict[str, Any]) -> str:
         url = self._url(args["url"])
-        page = self._page()
+        page = self._page(new_page=bool(args.get("new_page", False)))
         page.goto(url, wait_until="domcontentloaded", timeout=60000)
         return f"Opened {page.url}; title: {page.title()}."
 
@@ -200,16 +207,18 @@ class BrowserTools:
             for label, link in parser.links[:20]
         ) or "No search results were extracted."
 
-    def _page(self) -> Any:
+    def _page(self, *, new_page: bool = False) -> Any:
         if self._page_factory is not None:
             page = self._page_factory()
             self._context = getattr(page, "context", self._context)
             return page
-        context = self._context_or_page()
+        context = self._context_or_page(allow_launch=new_page)
+        if new_page:
+            return context.new_page()
         pages = list(getattr(context, "pages", []))
         return pages[-1] if pages else context.new_page()
 
-    def _context_or_page(self) -> Any:
+    def _context_or_page(self, *, allow_launch: bool = False) -> Any:
         if self._context is not None:
             return self._context
         try:
@@ -227,24 +236,31 @@ class BrowserTools:
             self._context = contexts[0] if contexts else browser.new_context()
             return self._context
         except Exception as attach_error:
-            executable = self._browser_executable()
-            if executable is None:
-                raise BrowserToolError(
-                    f"Could not attach to browser at {self.cdp_url} and no {self.default_browser} executable was found to launch with its profile: {attach_error}"
-                ) from attach_error
-            try:
-                self.profile_directory.mkdir(parents=True, exist_ok=True)
-                self._context = playwright.chromium.launch_persistent_context(
-                    user_data_dir=str(self.profile_directory),
-                    executable_path=str(executable),
-                    headless=False,
-                    args=["--no-first-run"],
-                )
-                return self._context
-            except Exception as exc:
-                raise BrowserToolError(
-                    f"Could not attach to or launch {self.default_browser}: {exc}"
-                ) from exc
+            if allow_launch:
+                try:
+                    executable = self._browser_executable()
+                    if executable is None:
+                        raise BrowserToolError(
+                            f"No {self.default_browser} executable was found to open explicitly."
+                        )
+                    self.profile_directory.mkdir(parents=True, exist_ok=True)
+                    self._context = playwright.chromium.launch_persistent_context(
+                        user_data_dir=str(self.profile_directory),
+                        executable_path=str(executable),
+                        headless=False,
+                        args=["--no-first-run"],
+                    )
+                    return self._context
+                except BrowserToolError:
+                    raise
+                except Exception as exc:
+                    raise BrowserToolError(
+                        f"Could not explicitly open {self.default_browser}: {exc}"
+                    ) from exc
+            raise BrowserToolError(
+                f"Could not attach to the running {self.default_browser} browser at "
+                f"{self.cdp_url}. Open {self.default_browser} explicitly, then retry."
+            ) from attach_error
 
     def _browser_executable(self) -> Path | None:
         if self.executable_path:

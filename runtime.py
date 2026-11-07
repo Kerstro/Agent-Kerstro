@@ -587,12 +587,14 @@ class Runtime:
         try:
             from pynput import keyboard
         except ImportError:
-            self.events.put(
-                ("status", "Global Pause hotkey is unavailable; use /stop.")
-            )
+            self.events.put(("status", "Global stop hotkey is unavailable; use /stop."))
             return
 
         def on_press(key: Any) -> None:
+            if key == keyboard.Key.esc:
+                self._halt_current_work()
+                self.events.put(("status", "Active work stopped."))
+                return
             if key == keyboard.Key.pause:
                 self._halt_current_work()
                 try:

@@ -42,7 +42,7 @@ Hold **right Ctrl** to record and release to transcribe. Local
 faster-whisper downloads its configured model on first use. Windows voices
 (`pyttsx3`) are the free default; ElevenLabs is optional and needs
 `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. Voice mode
-requires a microphone and speakers. The Pause key and `/stop` interrupt
+requires a microphone and speakers. The **Esc** key and `/stop` interrupt
 current work. `/pause` also pauses proactive heartbeat activity.
 
 ## Owner mode and instruction boundary
@@ -81,11 +81,13 @@ and all local credential files private.
   executable or URI, app exploration that captures the active window and maps
   UI Automation controls/access keys into editable playbooks, and reusable
   skills.
-- **Browser:** Playwright browser attach/launch, tabs, DOM read, fill/click,
+- **Browser:** Playwright browser attachment, tabs, DOM read, fill/click,
   downloads and screenshots; free DuckDuckGo HTML search and direct page fetch.
   Comet is the default browser target. Browser automation can attach to a
   browser already running with remote debugging enabled or launch a local
-  browser profile.
+  browser profile only when explicitly requested with `new_page=true`.
+  Otherwise, browser tools reuse the running Comet session and fail clearly
+  instead of opening another browser instance.
 - **Documents and media:** PDF, text, DOCX, XLSX and PPTX read/write and text
   conversion; Office COM when installed; volume, brightness, notifications,
   and optional screen recording.
@@ -129,9 +131,9 @@ stops proactive heartbeat activity and active background assistant tasks.
 
 ## Install optional browser support
 
-The Python Playwright package is in `requirements.txt`. If there is no
-supported browser already available by CDP, install a Playwright Chromium
-runtime with:
+The Python Playwright package is in `requirements.txt`. Install a Playwright
+Chromium runtime only if you explicitly intend to launch a separate browser
+page:
 
 ```powershell
 python -m playwright install chromium
@@ -168,6 +170,16 @@ On Windows, run the live capability checklist:
 ```powershell
 python scripts/live_smoke_test.py
 ```
+
+### Stop and app reuse
+
+- Press **Esc** to stop the active turn, desktop automation, speech, planning
+  task, and managed background processes.
+- Kerstro reuses an already-open matching application window by default.
+- Browser automation attaches to the running Comet instance at
+  `[browser].cdp_url`; it does not launch a new browser when attachment fails.
+- A new browser page/profile launch is opt-in through the browser action's
+  `new_page=true` argument. The configured default browser remains Comet.
 
 The smoke test prints PASS/FAIL for local capabilities and skips optional
 Office checks when Office is unavailable. It may leave Notepad, Calculator,

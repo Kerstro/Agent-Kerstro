@@ -131,10 +131,13 @@ for selected low-risk/background tools.
 
 ### 4.5 Browser and web flow
 
-`BrowserTools` manages Playwright attachment or launch, tabs, navigation,
-visible DOM reads, selectors, downloads, screenshots, DuckDuckGo HTML search,
-and direct HTTP page extraction. Browser profile and CDP settings are
-externalized in `[browser]`.
+`BrowserTools` attaches to the running Comet browser through Playwright/CDP,
+then manages tabs, navigation, visible DOM reads, selectors, downloads,
+screenshots, DuckDuckGo HTML search, and direct HTTP page extraction. It does
+not launch a browser after an attachment failure. A new page, including an
+explicit profile launch when no running browser is available, requires
+`new_page=true`. Browser profile and CDP settings are externalized in
+`[browser]`.
 
 ### 4.6 Mail and chat flow
 

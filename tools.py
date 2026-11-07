@@ -722,7 +722,9 @@ class ToolRegistry:
         risk: str | None = None,
     ) -> None:
         inferred_family = family or self._infer_family(name)
-        inferred_risk = risk or ("safe" if safe_to_run else "risky")
+        inferred_risk = risk or self._infer_risk(name, safe_to_run)
+        if inferred_risk not in {"read", "write", "destructive", "outbound", "system"}:
+            raise ValueError(f"Unknown tool risk '{inferred_risk}'.")
         self._tools[name] = Tool(
             spec=ToolSpec(
                 name,
@@ -735,6 +737,29 @@ class ToolRegistry:
             handler=handler,
             approval_in_handler=approval_in_handler,
         )
+
+    @staticmethod
+    def _infer_risk(name: str, safe_to_run: bool = True) -> str:
+        """Conservative defaults for legacy registrations.
+
+        Explicit registrations can still override this; the name mapping keeps
+        old integrations safe while they migrate away from boolean flags.
+        """
+        if name in {"shell", "run_python", "process_start", "process_kill",
+                    "install_pip", "install_winget"}:
+            return "system"
+        if name.startswith(("send_", "reply_", "forward_", "create_draft", "notify_")):
+            return "outbound"
+        if name.startswith(("remove_", "delete_", "process_kill", "fs_write",
+                            "fs_append", "create_new_file", "move_", "copy_")):
+            return "destructive"
+        if name.startswith(("mouse_", "keyboard_", "click_", "type_", "press_",
+                            "scroll_", "manage_window", "open_approved_app")):
+            return "write"
+        if name.startswith(("fs_", "document_", "office_", "add_memory",
+                            "update_memory", "save_skill")):
+            return "write"
+        return "read" if safe_to_run else "write"
 
     @staticmethod
     def _infer_family(name: str) -> str:
@@ -779,10 +804,13 @@ class ToolRegistry:
         self._dispatch_aliases: dict[str, str] = {}
         for family, names in grouped.items():
             actions = sorted(names)
-            properties = {
-                "action": {"type": "string", "enum": actions},
-                "arguments": {"type": "string"},
-            }
+            properties = {"action": {"type": "string"}, "arguments": {"type": "string"}}
+            action_help = []
+            for action in actions:
+                legacy_spec = legacy[action].spec
+                required = ", ".join(legacy_spec.parameters.get("required", [])) or "none"
+                action_help.append(f"{action} (required: {required}; example: "
+                                  f'{{"action":"{action}"}})')
 
             def dispatch(
                 args: dict[str, Any],
@@ -807,6 +835,12 @@ class ToolRegistry:
                         raise ToolError("arguments must be a JSON object string.") from exc
                 if not isinstance(arguments, dict):
                     raise ToolError("arguments must be a JSON object.")
+                required = _legacy[action].spec.parameters.get("required", [])
+                missing = [key for key in required if key not in arguments]
+                if missing:
+                    raise ToolError(
+                        f"action '{action}' needs " + " and ".join(repr(key) for key in missing) + "."
+                    )
                 return self._execute_tool(_legacy[action], action, arguments)
 
             self._tools[family] = Tool(
@@ -816,12 +850,23 @@ class ToolRegistry:
                     {
                         "type": "object",
                         "properties": properties,
-                        "required": ["action", "arguments"],
+                        "required": ["action"],
                         "additionalProperties": False,
                     },
                     True,
                     family,
-                    "safe",
+                    "read",
+                ),
+                dispatch,
+            )
+            self._tools[family] = Tool(
+                ToolSpec(
+                    family,
+                    f"Dispatch actions for {family}: " + "; ".join(action_help),
+                    self._tools[family].spec.parameters,
+                    True,
+                    family,
+                    "read",
                 ),
                 dispatch,
             )
@@ -865,10 +910,7 @@ class ToolRegistry:
             self._validate_arguments(tool.spec, arguments)
             if not self.owner_mode and (
                 not tool.approval_in_handler
-                and (
-                    not tool.spec.safe_to_run
-                    or call.name in self.confirmation_required
-                )
+                and (tool.spec.requires_approval or call.name in self.confirmation_required)
                 and not self.approval_broker.request(call.name, arguments)
             ):
                 raise ToolError("The action was not approved; it was not run.")

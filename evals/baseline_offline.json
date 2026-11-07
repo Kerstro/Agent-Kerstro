@@ -1,7 +1,12 @@
 {
   "flat": {
     "surface": "flat",
-    "passed": 25,
+    "passed": 37,
+    "total": 38,
+    "pass_rate": 0.9737,
+    "tool_count": 94,
+    "tool_list_token_count": 6615,
+    "elapsed_seconds": 0.0167,
     "results": [
       {
         "task": "open an app",
@@ -127,12 +132,82 @@
         "task": "start a background task",
         "tool": "background_start",
         "pass": true
+      },
+      {
+        "task": "copy a file",
+        "tool": "fs_copy",
+        "pass": true
+      },
+      {
+        "task": "append to a file",
+        "tool": "fs_append",
+        "pass": true
+      },
+      {
+        "task": "delete a file",
+        "tool": "fs_delete",
+        "pass": true
+      },
+      {
+        "task": "list processes",
+        "tool": "process_list",
+        "pass": true
+      },
+      {
+        "task": "start a process",
+        "tool": "process_start",
+        "pass": true
+      },
+      {
+        "task": "stop a process",
+        "tool": "process_kill",
+        "pass": true
+      },
+      {
+        "task": "inspect app knowledge",
+        "tool": "discover_apps",
+        "pass": true
+      },
+      {
+        "task": "save a skill",
+        "tool": "save_skill",
+        "pass": true
+      },
+      {
+        "task": "read a document",
+        "tool": "document_read",
+        "pass": true
+      },
+      {
+        "task": "send a chat reply",
+        "tool": "reply_in_chat",
+        "pass": true
+      },
+      {
+        "task": "open browser tabs",
+        "tool": "browser_tabs",
+        "pass": true
+      },
+      {
+        "task": "take a screen recording",
+        "tool": "screen_record",
+        "pass": true
+      },
+      {
+        "task": "play media",
+        "tool": "media_play",
+        "pass": false
       }
     ]
   },
   "dispatch": {
     "surface": "dispatch",
-    "passed": 25,
+    "passed": 36,
+    "total": 38,
+    "pass_rate": 0.9474,
+    "tool_count": 12,
+    "tool_list_token_count": 2452,
+    "elapsed_seconds": 0.0186,
     "results": [
       {
         "task": "open an app",
@@ -258,6 +333,71 @@
         "task": "start a background task",
         "tool": "background",
         "pass": true
+      },
+      {
+        "task": "copy a file",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "append to a file",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "delete a file",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "list processes",
+        "tool": "shell",
+        "pass": true
+      },
+      {
+        "task": "start a process",
+        "tool": "shell",
+        "pass": true
+      },
+      {
+        "task": "stop a process",
+        "tool": "shell",
+        "pass": true
+      },
+      {
+        "task": "inspect app knowledge",
+        "tool": "skills",
+        "pass": true
+      },
+      {
+        "task": "save a skill",
+        "tool": "skills",
+        "pass": true
+      },
+      {
+        "task": "read a document",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "send a chat reply",
+        "tool": "chat",
+        "pass": false
+      },
+      {
+        "task": "open browser tabs",
+        "tool": "web",
+        "pass": true
+      },
+      {
+        "task": "take a screen recording",
+        "tool": "see",
+        "pass": true
+      },
+      {
+        "task": "play media",
+        "tool": "media_play",
+        "pass": false
       }
     ]
   }

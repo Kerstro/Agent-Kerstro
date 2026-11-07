@@ -393,26 +393,38 @@ class Runtime:
         provider = self.config["provider"]
         generation = self.config["generation"]
         label = specialty.casefold()
-        if any(word in label for word in ("web", "research", "search")):
+        presets = self.config.get("agent", {}).get("specialist_presets", {})
+        preset_families = presets.get(label, []) if isinstance(presets, dict) else []
+        if "web" in preset_families:
             specialist_tool_names = {"web_search", "web_fetch", "browser_read_page"}
-        elif any(word in label for word in ("desktop", "screen", "window", "app")):
+        elif "hands" in preset_families or "eyes" in preset_families:
             specialist_tool_names = {
                 "list_windows",
                 "read_window_controls",
                 "screen_ocr",
                 "screen_capture",
             }
-        elif any(word in label for word in ("document", "file", "data")):
+            if "hands" in preset_families:
+                specialist_tool_names |= {"mouse_click", "keyboard_type", "keyboard_hotkey"}
+        elif "files" in preset_families or "office" in preset_families:
             specialist_tool_names = {"fs_read", "fs_search", "document_read"}
         else:
-            specialist_tool_names = {
-                "fs_read",
-                "fs_search",
-                "document_read",
-                "web_search",
-                "web_fetch",
-                "system_info",
-            }
+            # Compatibility for callers that supplied the old free-form names.
+            if any(word in label for word in ("web", "research", "search")):
+                specialist_tool_names = {"web_search", "web_fetch", "browser_read_page"}
+            elif any(word in label for word in ("desktop", "screen", "window", "app")):
+                specialist_tool_names = {"list_windows", "read_window_controls", "screen_ocr", "screen_capture"}
+            elif any(word in label for word in ("document", "file", "data")):
+                specialist_tool_names = {"fs_read", "fs_search", "document_read"}
+            else:
+                specialist_tool_names = {
+                    "fs_read",
+                    "fs_search",
+                    "document_read",
+                    "web_search",
+                    "web_fetch",
+                    "system_info",
+                }
         specialist = Agent(
             name=f"{self.config['agent']['name']} {specialty} specialist",
             personality=self.config["agent"]["personality"],

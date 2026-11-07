@@ -17,7 +17,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "open_approved_app",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_read",
@@ -36,7 +39,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_read",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_write",
@@ -59,7 +65,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "destructive",
+      "dispatcher": "files",
+      "action": "fs_write",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_append",
@@ -82,7 +91,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "destructive",
+      "dispatcher": "files",
+      "action": "fs_append",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_copy",
@@ -105,7 +117,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_copy",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_move",
@@ -128,7 +143,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_move",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_delete",
@@ -147,7 +165,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_delete",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_search",
@@ -170,7 +191,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_search",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_zip",
@@ -193,7 +217,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_zip",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_unzip",
@@ -216,7 +243,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_unzip",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_hash",
@@ -243,7 +273,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_hash",
+      "legacy_param_mapping": {}
     },
     {
       "name": "fs_open",
@@ -262,7 +295,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "fs_open",
+      "legacy_param_mapping": {}
     },
     {
       "name": "shell",
@@ -297,7 +333,10 @@
       },
       "safe_to_run": true,
       "family": "shell",
-      "risk": "risky"
+      "risk": "system",
+      "dispatcher": "shell",
+      "action": "shell",
+      "legacy_param_mapping": {}
     },
     {
       "name": "run_python",
@@ -322,7 +361,10 @@
       },
       "safe_to_run": true,
       "family": "shell",
-      "risk": "risky"
+      "risk": "system",
+      "dispatcher": "shell",
+      "action": "run_python",
+      "legacy_param_mapping": {}
     },
     {
       "name": "process_list",
@@ -339,7 +381,10 @@
       },
       "safe_to_run": true,
       "family": "shell",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "shell",
+      "action": "process_list",
+      "legacy_param_mapping": {}
     },
     {
       "name": "process_start",
@@ -367,7 +412,10 @@
       },
       "safe_to_run": true,
       "family": "shell",
-      "risk": "risky"
+      "risk": "system",
+      "dispatcher": "shell",
+      "action": "process_start",
+      "legacy_param_mapping": {}
     },
     {
       "name": "process_kill",
@@ -386,7 +434,10 @@
       },
       "safe_to_run": true,
       "family": "shell",
-      "risk": "risky"
+      "risk": "system",
+      "dispatcher": "shell",
+      "action": "process_kill",
+      "legacy_param_mapping": {}
     },
     {
       "name": "background_process_status",
@@ -405,7 +456,10 @@
       },
       "safe_to_run": true,
       "family": "shell",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "shell",
+      "action": "background_process_status",
+      "legacy_param_mapping": {}
     },
     {
       "name": "install_pip",
@@ -424,7 +478,10 @@
       },
       "safe_to_run": true,
       "family": "shell",
-      "risk": "risky"
+      "risk": "system",
+      "dispatcher": "shell",
+      "action": "install_pip",
+      "legacy_param_mapping": {}
     },
     {
       "name": "install_winget",
@@ -443,7 +500,10 @@
       },
       "safe_to_run": true,
       "family": "shell",
-      "risk": "risky"
+      "risk": "system",
+      "dispatcher": "shell",
+      "action": "install_winget",
+      "legacy_param_mapping": {}
     },
     {
       "name": "system_info",
@@ -456,7 +516,10 @@
       },
       "safe_to_run": true,
       "family": "system",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "system",
+      "action": "system_info",
+      "legacy_param_mapping": {}
     },
     {
       "name": "network_download",
@@ -479,7 +542,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "network_download",
+      "legacy_param_mapping": {}
     },
     {
       "name": "http_request",
@@ -510,7 +576,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "http_request",
+      "legacy_param_mapping": {}
     },
     {
       "name": "clipboard_read",
@@ -523,7 +592,10 @@
       },
       "safe_to_run": true,
       "family": "system",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "system",
+      "action": "clipboard_read",
+      "legacy_param_mapping": {}
     },
     {
       "name": "clipboard_write",
@@ -542,7 +614,10 @@
       },
       "safe_to_run": true,
       "family": "system",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "system",
+      "action": "clipboard_write",
+      "legacy_param_mapping": {}
     },
     {
       "name": "discover_apps",
@@ -555,7 +630,10 @@
       },
       "safe_to_run": true,
       "family": "skills",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "skills",
+      "action": "discover_apps",
+      "legacy_param_mapping": {}
     },
     {
       "name": "explore_app",
@@ -574,7 +652,10 @@
       },
       "safe_to_run": true,
       "family": "skills",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "skills",
+      "action": "explore_app",
+      "legacy_param_mapping": {}
     },
     {
       "name": "save_skill",
@@ -597,7 +678,10 @@
       },
       "safe_to_run": true,
       "family": "skills",
-      "risk": "safe"
+      "risk": "write",
+      "dispatcher": "skills",
+      "action": "save_skill",
+      "legacy_param_mapping": {}
     },
     {
       "name": "list_skills",
@@ -610,7 +694,10 @@
       },
       "safe_to_run": true,
       "family": "skills",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "skills",
+      "action": "list_skills",
+      "legacy_param_mapping": {}
     },
     {
       "name": "read_skill",
@@ -629,7 +716,10 @@
       },
       "safe_to_run": true,
       "family": "skills",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "skills",
+      "action": "read_skill",
+      "legacy_param_mapping": {}
     },
     {
       "name": "mouse_move",
@@ -652,7 +742,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "mouse_move",
+      "legacy_param_mapping": {}
     },
     {
       "name": "mouse_click",
@@ -678,7 +771,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "mouse_click",
+      "legacy_param_mapping": {}
     },
     {
       "name": "mouse_double_click",
@@ -701,7 +797,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "mouse_double_click",
+      "legacy_param_mapping": {}
     },
     {
       "name": "mouse_drag",
@@ -735,7 +834,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "mouse_drag",
+      "legacy_param_mapping": {}
     },
     {
       "name": "mouse_scroll",
@@ -760,7 +862,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "mouse_scroll",
+      "legacy_param_mapping": {}
     },
     {
       "name": "keyboard_type",
@@ -782,7 +887,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "keyboard_type",
+      "legacy_param_mapping": {}
     },
     {
       "name": "keyboard_hotkey",
@@ -804,7 +912,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "keyboard_hotkey",
+      "legacy_param_mapping": {}
     },
     {
       "name": "keyboard_hold",
@@ -826,7 +937,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "keyboard_hold",
+      "legacy_param_mapping": {}
     },
     {
       "name": "screen_capture",
@@ -869,7 +983,10 @@
       },
       "safe_to_run": true,
       "family": "see",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "see",
+      "action": "screen_capture",
+      "legacy_param_mapping": {}
     },
     {
       "name": "screen_ocr",
@@ -912,7 +1029,10 @@
       },
       "safe_to_run": true,
       "family": "see",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "see",
+      "action": "screen_ocr",
+      "legacy_param_mapping": {}
     },
     {
       "name": "vision_click",
@@ -931,7 +1051,10 @@
       },
       "safe_to_run": true,
       "family": "see",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "see",
+      "action": "vision_click",
+      "legacy_param_mapping": {}
     },
     {
       "name": "template_find",
@@ -953,7 +1076,10 @@
       },
       "safe_to_run": true,
       "family": "see",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "see",
+      "action": "template_find",
+      "legacy_param_mapping": {}
     },
     {
       "name": "browser_open",
@@ -972,7 +1098,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "browser_open",
+      "legacy_param_mapping": {}
     },
     {
       "name": "browser_tabs",
@@ -985,7 +1114,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "browser_tabs",
+      "legacy_param_mapping": {}
     },
     {
       "name": "browser_read_page",
@@ -1002,7 +1134,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "browser_read_page",
+      "legacy_param_mapping": {}
     },
     {
       "name": "browser_click",
@@ -1021,7 +1156,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "browser_click",
+      "legacy_param_mapping": {}
     },
     {
       "name": "browser_fill",
@@ -1044,7 +1182,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "browser_fill",
+      "legacy_param_mapping": {}
     },
     {
       "name": "browser_download",
@@ -1067,7 +1208,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "browser_download",
+      "legacy_param_mapping": {}
     },
     {
       "name": "browser_screenshot",
@@ -1086,7 +1230,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "browser_screenshot",
+      "legacy_param_mapping": {}
     },
     {
       "name": "browser_wait",
@@ -1109,7 +1256,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "browser_wait",
+      "legacy_param_mapping": {}
     },
     {
       "name": "web_fetch",
@@ -1128,7 +1278,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "web_fetch",
+      "legacy_param_mapping": {}
     },
     {
       "name": "web_search",
@@ -1147,7 +1300,10 @@
       },
       "safe_to_run": true,
       "family": "web",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "web",
+      "action": "web_search",
+      "legacy_param_mapping": {}
     },
     {
       "name": "document_read",
@@ -1166,7 +1322,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "document_read",
+      "legacy_param_mapping": {}
     },
     {
       "name": "document_write",
@@ -1189,7 +1348,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "document_write",
+      "legacy_param_mapping": {}
     },
     {
       "name": "document_convert",
@@ -1212,7 +1374,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "document_convert",
+      "legacy_param_mapping": {}
     },
     {
       "name": "office_com",
@@ -1249,7 +1414,10 @@
       },
       "safe_to_run": true,
       "family": "office",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "office",
+      "action": "office_com",
+      "legacy_param_mapping": {}
     },
     {
       "name": "media_volume",
@@ -1266,7 +1434,10 @@
       },
       "safe_to_run": true,
       "family": "office",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "office",
+      "action": "media_volume",
+      "legacy_param_mapping": {}
     },
     {
       "name": "media_brightness",
@@ -1283,7 +1454,10 @@
       },
       "safe_to_run": true,
       "family": "office",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "office",
+      "action": "media_brightness",
+      "legacy_param_mapping": {}
     },
     {
       "name": "notify_user",
@@ -1305,7 +1479,10 @@
       },
       "safe_to_run": true,
       "family": "system",
-      "risk": "risky"
+      "risk": "outbound",
+      "dispatcher": "system",
+      "action": "notify_user",
+      "legacy_param_mapping": {}
     },
     {
       "name": "screen_record",
@@ -1334,7 +1511,10 @@
       },
       "safe_to_run": true,
       "family": "see",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "see",
+      "action": "screen_record",
+      "legacy_param_mapping": {}
     },
     {
       "name": "create_new_file",
@@ -1357,7 +1537,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "safe"
+      "risk": "destructive",
+      "dispatcher": "files",
+      "action": "create_new_file",
+      "legacy_param_mapping": {}
     },
     {
       "name": "summarize_csv",
@@ -1380,7 +1563,10 @@
       },
       "safe_to_run": true,
       "family": "files",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "files",
+      "action": "summarize_csv",
+      "legacy_param_mapping": {}
     },
     {
       "name": "add_memory_fact",
@@ -1399,7 +1585,10 @@
       },
       "safe_to_run": true,
       "family": "memory",
-      "risk": "safe"
+      "risk": "write",
+      "dispatcher": "memory",
+      "action": "add_memory_fact",
+      "legacy_param_mapping": {}
     },
     {
       "name": "update_memory_fact",
@@ -1422,7 +1611,10 @@
       },
       "safe_to_run": true,
       "family": "memory",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "memory",
+      "action": "update_memory_fact",
+      "legacy_param_mapping": {}
     },
     {
       "name": "remove_memory_fact",
@@ -1441,7 +1633,10 @@
       },
       "safe_to_run": true,
       "family": "memory",
-      "risk": "risky"
+      "risk": "destructive",
+      "dispatcher": "memory",
+      "action": "remove_memory_fact",
+      "legacy_param_mapping": {}
     },
     {
       "name": "list_windows",
@@ -1454,7 +1649,10 @@
       },
       "safe_to_run": true,
       "family": "see",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "see",
+      "action": "list_windows",
+      "legacy_param_mapping": {}
     },
     {
       "name": "desktop_open_app",
@@ -1474,7 +1672,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "act",
+      "action": "desktop_open_app",
+      "legacy_param_mapping": {}
     },
     {
       "name": "focus_window",
@@ -1499,7 +1700,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "act",
+      "action": "focus_window",
+      "legacy_param_mapping": {}
     },
     {
       "name": "read_window_controls",
@@ -1527,7 +1731,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "act",
+      "action": "read_window_controls",
+      "legacy_param_mapping": {}
     },
     {
       "name": "click_control",
@@ -1567,7 +1774,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "click_control",
+      "legacy_param_mapping": {}
     },
     {
       "name": "type_text",
@@ -1608,7 +1818,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "type_text",
+      "legacy_param_mapping": {}
     },
     {
       "name": "press_keys",
@@ -1637,7 +1850,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "press_keys",
+      "legacy_param_mapping": {}
     },
     {
       "name": "scroll_window",
@@ -1666,7 +1882,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "scroll_window",
+      "legacy_param_mapping": {}
     },
     {
       "name": "wait_for_control",
@@ -1706,7 +1925,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "act",
+      "action": "wait_for_control",
+      "legacy_param_mapping": {}
     },
     {
       "name": "manage_window",
@@ -1763,7 +1985,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "write",
+      "dispatcher": "act",
+      "action": "manage_window",
+      "legacy_param_mapping": {}
     },
     {
       "name": "screenshot_click",
@@ -1792,7 +2017,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "act",
+      "action": "screenshot_click",
+      "legacy_param_mapping": {}
     },
     {
       "name": "run_ui_task",
@@ -1844,7 +2072,10 @@
       },
       "safe_to_run": true,
       "family": "act",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "act",
+      "action": "run_ui_task",
+      "legacy_param_mapping": {}
     },
     {
       "name": "read_chat_messages",
@@ -1877,7 +2108,10 @@
       },
       "safe_to_run": true,
       "family": "chat",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "chat",
+      "action": "read_chat_messages",
+      "legacy_param_mapping": {}
     },
     {
       "name": "reply_in_chat",
@@ -1933,7 +2167,10 @@
       },
       "safe_to_run": true,
       "family": "chat",
-      "risk": "risky"
+      "risk": "outbound",
+      "dispatcher": "chat",
+      "action": "reply_in_chat",
+      "legacy_param_mapping": {}
     },
     {
       "name": "list_recent_emails",
@@ -1950,7 +2187,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "mail",
+      "action": "list_recent_emails",
+      "legacy_param_mapping": {}
     },
     {
       "name": "search_emails",
@@ -1972,7 +2212,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "mail",
+      "action": "search_emails",
+      "legacy_param_mapping": {}
     },
     {
       "name": "read_email",
@@ -1991,7 +2234,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "mail",
+      "action": "read_email",
+      "legacy_param_mapping": {}
     },
     {
       "name": "summarize_email",
@@ -2010,7 +2256,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "mail",
+      "action": "summarize_email",
+      "legacy_param_mapping": {}
     },
     {
       "name": "summarize_inbox",
@@ -2027,7 +2276,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "safe"
+      "risk": "read",
+      "dispatcher": "mail",
+      "action": "summarize_inbox",
+      "legacy_param_mapping": {}
     },
     {
       "name": "create_draft",
@@ -2054,7 +2306,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "risky"
+      "risk": "outbound",
+      "dispatcher": "mail",
+      "action": "create_draft",
+      "legacy_param_mapping": {}
     },
     {
       "name": "reply_email",
@@ -2077,7 +2332,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "risky"
+      "risk": "outbound",
+      "dispatcher": "mail",
+      "action": "reply_email",
+      "legacy_param_mapping": {}
     },
     {
       "name": "forward_email",
@@ -2103,7 +2361,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "risky"
+      "risk": "outbound",
+      "dispatcher": "mail",
+      "action": "forward_email",
+      "legacy_param_mapping": {}
     },
     {
       "name": "send_draft",
@@ -2122,7 +2383,10 @@
       },
       "safe_to_run": true,
       "family": "mail",
-      "risk": "risky"
+      "risk": "outbound",
+      "dispatcher": "mail",
+      "action": "send_draft",
+      "legacy_param_mapping": {}
     },
     {
       "name": "think",
@@ -2141,7 +2405,10 @@
       },
       "safe_to_run": true,
       "family": "task",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "task",
+      "action": "think",
+      "legacy_param_mapping": {}
     },
     {
       "name": "delegate_specialists",
@@ -2164,7 +2431,10 @@
       },
       "safe_to_run": true,
       "family": "task",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "task",
+      "action": "delegate_specialists",
+      "legacy_param_mapping": {}
     },
     {
       "name": "background_start",
@@ -2183,7 +2453,10 @@
       },
       "safe_to_run": true,
       "family": "background",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "background",
+      "action": "background_start",
+      "legacy_param_mapping": {}
     },
     {
       "name": "background_status",
@@ -2196,7 +2469,10 @@
       },
       "safe_to_run": true,
       "family": "background",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "background",
+      "action": "background_status",
+      "legacy_param_mapping": {}
     },
     {
       "name": "background_stop",
@@ -2215,7 +2491,10 @@
       },
       "safe_to_run": true,
       "family": "background",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "background",
+      "action": "background_stop",
+      "legacy_param_mapping": {}
     },
     {
       "name": "schedule_task",
@@ -2248,7 +2527,10 @@
       },
       "safe_to_run": true,
       "family": "task",
-      "risk": "risky"
+      "risk": "write",
+      "dispatcher": "task",
+      "action": "schedule_task",
+      "legacy_param_mapping": {}
     }
   ]
 }

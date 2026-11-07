@@ -2,7 +2,13 @@
 tool_surface = "flat"
 name = "Kerstro"
 personality = "You are a capable, practical, warm personal AI operator. Be clear, concise, and honest about what you verified."
-specialist_presets = ["operator", "researcher", "file_manager", "mail_reader", "verifier"]
+
+[agent.specialist_presets]
+operator = ["eyes", "hands", "head"]
+researcher = ["web", "eyes"]
+file_manager = ["files", "office"]
+mail_reader = ["ears", "mail"]
+verifier = ["eyes", "head"]
 
 [owner_mode]
 enabled = true

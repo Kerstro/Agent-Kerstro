@@ -17,7 +17,7 @@ from contracts import ToolCall
 from document_tools import DocumentTools
 from planning_tools import PlanningTools
 from screen_tools import ScreenTools
-from system_tools import SystemTools
+from system_tools import SystemToolError, SystemTools
 from vision import VisionTarget
 
 
@@ -127,6 +127,16 @@ class KerstroCapabilityTests(unittest.TestCase):
         self.assertEqual(tools.fs_read({"path": str(moved)}), "archive payload updated")
         tools.fs_delete({"path": str(moved)})
         self.assertFalse(moved.exists())
+
+    def test_fs_open_rejects_source_and_log_files(self):
+        tools = SystemTools(action_log=self.root / "actions.jsonl")
+        source = self.root / "script.py"
+        source.write_text("print('hello')", encoding="utf-8")
+
+        with self.assertRaisesRegex(
+            SystemToolError, "Refusing to open source or log file"
+        ):
+            tools.fs_open({"path": str(source)})
 
     def test_browser_fill_and_navigation_use_fake_page(self):
         page = FakePage()

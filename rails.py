@@ -13,6 +13,45 @@ from pathlib import Path
 from typing import Any, Callable
 
 
+_ASSOCIATION_BLOCKED_SUFFIXES = frozenset(
+    {
+        ".bat",
+        ".c",
+        ".cc",
+        ".cmd",
+        ".cpp",
+        ".cs",
+        ".go",
+        ".h",
+        ".hpp",
+        ".java",
+        ".js",
+        ".json",
+        ".jsonl",
+        ".log",
+        ".md",
+        ".php",
+        ".ps1",
+        ".py",
+        ".pyw",
+        ".rb",
+        ".rs",
+        ".sh",
+        ".toml",
+        ".ts",
+        ".tsx",
+        ".txt",
+        ".yaml",
+        ".yml",
+    }
+)
+
+
+def association_blocked_path(path: Path) -> bool:
+    """Prevent source files and logs from being sent to Windows associations."""
+    return path.suffix.casefold() in _ASSOCIATION_BLOCKED_SUFFIXES
+
+
 _INSTRUCTION_PATTERNS = (
     re.compile(r"\bignore (all |any |the )?(previous|prior|above) instructions\b", re.I),
     re.compile(r"\b(system prompt|developer message|hidden instructions)\b", re.I),

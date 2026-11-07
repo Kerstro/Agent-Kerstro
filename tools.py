@@ -21,6 +21,7 @@ from planning_tools import PlanningTools
 from rails import (
     ApprovalBroker,
     append_action_log,
+    association_blocked_path,
     contains_embedded_instructions,
     untrusted_tool_data,
 )
@@ -1057,7 +1058,13 @@ class ToolRegistry:
             return
         candidate = Path(target).expanduser()
         if candidate.exists():
-            os.startfile(str(candidate.resolve()))
+            resolved = candidate.resolve()
+            if association_blocked_path(resolved):
+                raise ToolError(
+                    f"Refusing to open source or log file through Windows associations: {resolved}. "
+                    "Use fs_read, or launch scripts with the project interpreter."
+                )
+            os.startfile(str(resolved))
             return
         if ":" in target and target.split(":", 1)[0].replace("+", "").replace("-", "").isalnum():
             os.startfile(target)

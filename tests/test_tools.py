@@ -181,6 +181,17 @@ class ToolTests(unittest.TestCase):
         self.assertIn("Claude Desktop was not found", result)
         popen.assert_not_called()
 
+    def test_dynamic_target_does_not_open_source_files_through_associations(self):
+        source = self.workspace / "script.py"
+        source.write_text("print('hello')", encoding="utf-8")
+        with patch("tools.os.startfile") as startfile:
+            result = self.tools.execute(
+                ToolCall("open_approved_app", {"app": str(source)})
+            )
+
+        self.assertIn("Refusing to open source or log file", result)
+        startfile.assert_not_called()
+
     def test_csv_summary_is_written_as_new_report_inside_workspace(self):
         (self.workspace / "sales.csv").write_text(
             "item,price\nbook,10\npen,2\n", encoding="utf-8"

@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable
 
-from rails import append_action_log
+from rails import append_action_log, association_blocked_path
 
 
 class SystemToolError(Exception):
@@ -87,7 +87,7 @@ class SystemTools:
             ("fs_zip", "Create a zip archive from a file or directory.", {"source": string, "destination": string}, ["source", "destination"]),
             ("fs_unzip", "Extract a zip archive to a destination folder.", {"source": string, "destination": string}, ["source", "destination"]),
             ("fs_hash", "Calculate a file hash.", {"path": string, "algorithm": {"type": "string", "enum": ["sha256", "sha1", "md5"]}}, ["path"]),
-            ("fs_open", "Open a file or folder with its associated Windows application.", {"path": string}, ["path"]),
+            ("fs_open", "Open a permitted binary file or folder without launching source files or logs.", {"path": string}, ["path"]),
             ("shell", "Run a PowerShell or cmd command and capture its output. Use background=true for a long-running process.", {"command": string, "shell": {"type": "string", "enum": ["powershell", "cmd"]}, "cwd": optional_string, "timeout": {"type": "integer"}, "background": {"type": "boolean"}}, ["command"]),
             ("run_python", "Run Python code in a child Python process and capture output.", {"code": string, "cwd": optional_string, "timeout": {"type": "integer"}}, ["code"]),
             ("process_list", "List currently running processes.", {"name_filter": optional_string}, []),
@@ -235,6 +235,11 @@ class SystemTools:
         path = Path(args["path"]).expanduser().resolve(strict=True)
         if os.name != "nt":
             raise SystemToolError("Opening associated files requires Windows.")
+        if association_blocked_path(path):
+            raise SystemToolError(
+                f"Refusing to open source or log file through Windows associations: {path}. "
+                "Use fs_read, or launch scripts with the project interpreter."
+            )
         os.startfile(str(path))
         return f"Opened {path}."
 

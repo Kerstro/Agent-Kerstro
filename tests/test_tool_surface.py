@@ -44,6 +44,11 @@ class ToolSurfaceTests(unittest.TestCase):
             self.assertIn("action", spec.parameters["properties"])
             self.assertIn("arguments", spec.parameters["properties"])
 
+    def test_registered_tools_have_metadata(self):
+        for spec in runtime.Runtime(enable_voice=False).agent.tools.specs:
+            self.assertTrue(spec.family)
+            self.assertIn(spec.risk, {"safe", "risky"})
+
 
 if __name__ == "__main__":
     unittest.main()

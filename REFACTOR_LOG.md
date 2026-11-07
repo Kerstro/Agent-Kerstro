@@ -28,6 +28,13 @@ The offline evaluator is a capability-presence check, not a live Windows
 verification. Live UI Automation, Gmail credentials, browser attachment, and
 provider behavior remain environment-dependent.
 
+## Step 2 completion
+
+- Every registered tool carries family and risk metadata with compatibility
+  defaults.
+- Specialist preset names are configurable under `[agent].specialist_presets`.
+- Existing owner-mode execution behavior is preserved.
+
 ## Step 1 completion
 
 - Full suite: 107 passed.

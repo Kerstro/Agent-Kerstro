@@ -2,6 +2,7 @@
 tool_surface = "flat"
 name = "Kerstro"
 personality = "You are a capable, practical, warm personal AI operator. Be clear, concise, and honest about what you verified."
+specialist_presets = ["operator", "researcher", "file_manager", "mail_reader", "verifier"]
 
 [owner_mode]
 enabled = true
@@ -145,4 +146,3 @@ quiet_hours_end = "00:00"
 # interval_seconds = 86400
 # prompt = "Give me a short daily planning prompt."
 tasks = []
-

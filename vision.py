@@ -31,8 +31,16 @@ class VisionProvider(Protocol):
 
 
 def _parse_target(text: str, *, width: int, height: int) -> VisionTarget:
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if lines and lines[0].strip().casefold() in {"```json", "```"}:
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines.pop()
+        cleaned = "\n".join(lines).strip()
     try:
-        payload: Any = json.loads(text)
+        payload: Any = json.loads(cleaned)
     except json.JSONDecodeError as exc:
         raise VisionProviderError(
             "The vision model did not return valid target JSON."
@@ -99,7 +107,7 @@ class GeminiVisionProvider:
             api_key = _google_api_key()
         except ProviderError as exc:
             raise VisionProviderError(
-                f"{exc} Select Ollama vision to use a local model instead."
+                f"{exc} Select an image-capable Ollama model to use local vision instead."
             ) from exc
         try:
             from google import genai
@@ -157,6 +165,12 @@ class OllamaVisionProvider:
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            raise VisionProviderError(
+                f"Ollama vision rejected the request ({exc.code}): {detail or exc.reason}. "
+                f"The configured model '{self.model}' must support image input."
+            ) from exc
         except urllib.error.URLError as exc:
             raise VisionProviderError(
                 f"Could not connect to Ollama at {self.base_url}. Is it running?"

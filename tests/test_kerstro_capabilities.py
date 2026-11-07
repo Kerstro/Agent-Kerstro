@@ -231,6 +231,11 @@ class KerstroCapabilityTests(unittest.TestCase):
         )
         screen.keyboard_type({"text": "hi"})
         self.assertIn("Typed 2 characters", screen.keyboard_type({"text": "hi"}))
+        screen.keyboard_type({"text": "hello world"})
+        self.assertIn(
+            ("press", ("space",), {}),
+            mouse.calls,
+        )
         with patch("screen_tools._numbered_ocr_overlay", return_value=(None, [])), patch(
             "screen_tools._virtual_origin", return_value=(0, 0)
         ), patch("screen_tools.time.sleep"):

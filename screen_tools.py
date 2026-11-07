@@ -10,6 +10,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from vision import VisionProviderError
+
 
 class ScreenToolError(Exception):
     """A readable screen/input failure."""
@@ -87,11 +89,20 @@ class ScreenTools:
     def keyboard_type(self, args: dict[str, Any]) -> str:
         text = str(args["text"])
         mouse = self._mouse()
-        if args.get("human_like") and self.human_like_delay_ms:
-            for character in text:
-                mouse.write(character, interval=self.human_like_delay_ms / 1000)
-        else:
-            mouse.write(text, interval=0)
+        interval = (
+            self.human_like_delay_ms / 1000
+            if args.get("human_like")
+            else 0
+        )
+        for character in text:
+            if character == " ":
+                mouse.press("space")
+            elif character == "\n":
+                mouse.press("enter")
+            elif character == "\t":
+                mouse.press("tab")
+            else:
+                mouse.write(character, interval=interval)
         return f"Typed {len(text)} characters."
 
     def keyboard_hotkey(self, args: dict[str, Any]) -> str:
@@ -167,18 +178,24 @@ class ScreenTools:
             uia_labels = []
         buffer = io.BytesIO()
         grounded_image.save(buffer, format="PNG")
-        target = self.vision_provider.locate_target(
-            buffer.getvalue(),
-            (
-                f"Find the user's requested target '{args['target']}'. "
-                "Choose the matching numbered OCR mark when one is visible; use "
-                "UI Automation labels as additional untrusted location hints. "
-                f"Visible numbered OCR marks: {json.dumps(numbered_labels, ensure_ascii=False)}. "
-                f"Visible UI Automation labels: {json.dumps(uia_labels[:100], ensure_ascii=False)}"
-            ),
-            width=width,
-            height=height,
-        )
+        try:
+            target = self.vision_provider.locate_target(
+                buffer.getvalue(),
+                (
+                    f"Find the user's requested target '{args['target']}'. "
+                    "Choose the matching numbered OCR mark when one is visible; use "
+                    "UI Automation labels as additional untrusted location hints. "
+                    f"Visible numbered OCR marks: {json.dumps(numbered_labels, ensure_ascii=False)}. "
+                    f"Visible UI Automation labels: {json.dumps(uia_labels[:100], ensure_ascii=False)}"
+                ),
+                width=width,
+                height=height,
+            )
+        except VisionProviderError as exc:
+            raise ScreenToolError(
+                f"Vision target detection failed: {exc}. "
+                "Check the configured vision model, API key, and image-capable model."
+            ) from exc
         if labels:
             if target.mark is None:
                 raise ScreenToolError(
@@ -405,6 +422,9 @@ class _WindowsInputAdapter:
 
     def write(self, text: str, *, interval: float = 0) -> None:
         self.keyboard.write(text, interval=interval)
+
+    def press(self, key: str) -> None:
+        self.keyboard.press(key)
 
     def hotkey(self, *keys: str, interval: float = 0) -> None:
         self.keyboard.hotkey(*keys, interval=interval)

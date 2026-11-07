@@ -1,6 +1,19 @@
-"""Outbound communication and speech limb compatibility exports."""
+"""Outbound communication and speech limb exports."""
 
-from email_access import EmailComposer
-from speech import SentenceSpeaker, SpeechOutput
+__all__ = ["EmailComposer", "SentenceSpeaker", "SpeechError", "SpeechOutput"]
 
-__all__ = ["EmailComposer", "SentenceSpeaker", "SpeechOutput"]
+
+def __getattr__(name: str):
+    if name == "EmailComposer":
+        from email_access import EmailComposer
+
+        return EmailComposer
+    if name in {"SentenceSpeaker", "SpeechError", "SpeechOutput"}:
+        from .speech import SentenceSpeaker, SpeechError, SpeechOutput
+
+        return {
+            "SentenceSpeaker": SentenceSpeaker,
+            "SpeechError": SpeechError,
+            "SpeechOutput": SpeechOutput,
+        }[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

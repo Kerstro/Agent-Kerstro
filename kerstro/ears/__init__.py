@@ -1,6 +1,18 @@
-"""Inbound communication and transcription limb compatibility exports."""
+"""Inbound communication and transcription limb exports."""
 
-from email_access import EmailAssistant
-from transcription import Transcriber
+__all__ = ["EmailAssistant", "Transcriber", "TranscriptionError"]
 
-__all__ = ["EmailAssistant", "Transcriber"]
+
+def __getattr__(name: str):
+    if name == "EmailAssistant":
+        from email_access import EmailAssistant
+
+        return EmailAssistant
+    if name in {"Transcriber", "TranscriptionError"}:
+        from .transcription import Transcriber, TranscriptionError
+
+        return {
+            "Transcriber": Transcriber,
+            "TranscriptionError": TranscriptionError,
+        }[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

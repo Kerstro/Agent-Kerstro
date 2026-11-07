@@ -1,7 +1,17 @@
-"""Compatibility namespace for Kerstro's limb-oriented architecture."""
+"""Kerstro's limb-oriented public namespace."""
 
-from agent import Agent
 from contracts import ToolCall, ToolSpec
-from tools import ToolRegistry
 
 __all__ = ["Agent", "ToolCall", "ToolSpec", "ToolRegistry"]
+
+
+def __getattr__(name: str):
+    if name == "Agent":
+        from .brain import Agent
+
+        return Agent
+    if name == "ToolRegistry":
+        from tools import ToolRegistry
+
+        return ToolRegistry
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -52,3 +52,10 @@ provider behavior remain environment-dependent.
 - Compileall: passed.
 - Offline baseline generated for flat and dispatch surfaces.
 - Disposable pytest/cache/workspace/download artifacts cleaned; memory.txt preserved.
+
+## Final verification
+
+- Full suite: 112 passed.
+- Compileall: passed.
+- Flat and dispatch offline evaluations: passed capability checks.
+- Gemini schema compatibility and alias coverage: passed through the test suite.

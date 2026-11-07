@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import runtime
+from contracts import ToolCall
 from tools import ToolRegistry
 
 
@@ -43,6 +44,26 @@ class ToolSurfaceTests(unittest.TestCase):
             self.assertEqual(spec.parameters["type"], "object")
             self.assertIn("action", spec.parameters["properties"])
             self.assertIn("arguments", spec.parameters["properties"])
+
+    def test_dispatch_surface_keeps_legacy_aliases(self):
+        rt = runtime.Runtime(enable_voice=False)
+        dispatch = ToolRegistry(
+            workspace=rt.workspace,
+            memory_path=rt.memory_path,
+            action_log=rt.action_log,
+            approval_broker=rt.approvals,
+            owner_mode=True,
+            system_tools=rt.system_tools,
+            app_knowledge=rt.app_knowledge,
+            screen_tools=rt.screen_tools,
+            browser_tools=rt.browser_tools,
+            document_tools=rt.document_tools,
+            planning_tools=rt.planning_tools,
+            tool_surface="dispatch",
+        )
+        self.assertIn("system_info", dispatch._dispatch_aliases)
+        self.assertIn("system", {spec.name for spec in dispatch.specs})
+        self.assertIn("not an available tool", dispatch.execute(ToolCall("missing_legacy_name", {})))
 
     def test_registered_tools_have_metadata(self):
         for spec in runtime.Runtime(enable_voice=False).agent.tools.specs:

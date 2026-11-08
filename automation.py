@@ -25,7 +25,6 @@ _APP_ALIASES = {
     "calculator": ("calculator",),
     "vs code": ("visual studio code", "vs code", "code"),
     "vscode": ("visual studio code", "vs code", "code"),
-    "comet": ("comet",),
     "chrome": ("google chrome", "chrome"),
     "google chrome": ("google chrome", "chrome"),
     "edge": ("microsoft edge", "edge"),

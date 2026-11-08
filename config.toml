@@ -104,7 +104,6 @@ enabled = false
 cdp_url = "http://127.0.0.1:9222"
 profile_directory = "browser_profile"
 default_browser = "comet"
-executable_path = ""
 
 [screen]
 ocr_provider = "rapidocr"

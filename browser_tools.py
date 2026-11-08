@@ -58,12 +58,10 @@ class BrowserTools:
         profile_directory: Path,
         default_browser: str = "comet",
         page_factory: Callable[[], Any] | None = None,
-        executable_path: str = "",
     ) -> None:
         self.cdp_url = cdp_url
         self.profile_directory = profile_directory
         self.default_browser = default_browser
-        self.executable_path = executable_path
         self._playwright: Any | None = None
         self._browser: Any | None = None
         self._context: Any | None = None
@@ -84,7 +82,7 @@ class BrowserTools:
             "web_search": {"query": {"type": "string"}},
         }
         descriptions = {
-            "browser_open": "Open a URL in the attached Comet/Chrome/Edge browser.",
+            "browser_open": "Open a URL in the already-attached browser.",
             "browser_tabs": "List browser tabs and their current URLs.",
             "browser_read_page": "Read visible DOM text from the active browser page, optionally restricted to a CSS selector.",
             "browser_click": "Click a CSS selector in the active browser page and report the resulting URL/title.",
@@ -227,51 +225,11 @@ class BrowserTools:
             self._context = contexts[0] if contexts else browser.new_context()
             return self._context
         except Exception as attach_error:
-            executable = self._browser_executable()
-            if executable is None:
-                raise BrowserToolError(
-                    f"Could not attach to browser at {self.cdp_url} and no {self.default_browser} executable was found to launch with its profile: {attach_error}"
-                ) from attach_error
-            try:
-                self.profile_directory.mkdir(parents=True, exist_ok=True)
-                self._context = playwright.chromium.launch_persistent_context(
-                    user_data_dir=str(self.profile_directory),
-                    executable_path=str(executable),
-                    headless=False,
-                    args=["--no-first-run"],
-                )
-                return self._context
-            except Exception as exc:
-                raise BrowserToolError(
-                    f"Could not attach to or launch {self.default_browser}: {exc}"
-                ) from exc
-
-    def _browser_executable(self) -> Path | None:
-        if self.executable_path:
-            candidate = Path(self.executable_path).expanduser()
-            return candidate if candidate.is_file() else None
-        import os
-        local = Path(os.environ.get("LOCALAPPDATA", "C:/missing"))
-        program = Path(os.environ.get("ProgramFiles", "C:/missing"))
-        program_x86 = Path(os.environ.get("ProgramFiles(x86)", "C:/missing"))
-        names = {
-            "comet": [
-                local / "Perplexity/Comet/Application/comet.exe",
-                local / "Programs/Comet/Comet.exe",
-                program / "Perplexity/Comet/Application/comet.exe",
-            ],
-            "chrome": [
-                local / "Google/Chrome/Application/chrome.exe",
-                program / "Google/Chrome/Application/chrome.exe",
-                program_x86 / "Google/Chrome/Application/chrome.exe",
-            ],
-            "edge": [
-                local / "Microsoft/Edge/Application/msedge.exe",
-                program / "Microsoft/Edge/Application/msedge.exe",
-                program_x86 / "Microsoft/Edge/Application/msedge.exe",
-            ],
-        }.get(self.default_browser.casefold(), [])
-        return next((path for path in names if path.is_file()), None)
+            raise BrowserToolError(
+                f"Could not attach to the running {self.default_browser} browser at "
+                f"{self.cdp_url}. Start it with remote debugging enabled; "
+                "Kerstro will not launch another browser instance."
+            ) from attach_error
 
     @staticmethod
     def _url(value: Any) -> str:

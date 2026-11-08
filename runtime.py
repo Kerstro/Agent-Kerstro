@@ -167,7 +167,6 @@ class Runtime:
                 ROOT, str(browser_config.get("profile_directory", "browser_profile"))
             ),
             default_browser=str(browser_config.get("default_browser", "comet")),
-            executable_path=str(browser_config.get("executable_path", "")),
         )
         self.document_tools = DocumentTools(
             downloads=_configured_path(ROOT, paths["downloads"])

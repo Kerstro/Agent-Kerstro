@@ -91,10 +91,8 @@ and all local credential files private.
 - **Browser:** Playwright browser attach/launch, tabs, DOM read, fill/click,
   downloads and screenshots; free DuckDuckGo HTML search and direct page fetch.
   Comet is the default browser target. Browser automation can attach to a
-  browser already running with remote debugging enabled or launch a local
-  browser profile only when explicitly requested with `new_page=true`.
-  Otherwise, browser tools reuse the running Comet session and fail clearly
-  instead of opening another browser instance.
+  browser already running with remote debugging enabled. Browser tools never
+  launch a new browser instance or profile.
 - **Documents and media:** PDF, text, DOCX, XLSX and PPTX read/write and text
   conversion; Office COM when installed; volume, brightness, notifications,
   and optional screen recording.
@@ -146,10 +144,9 @@ runtime with:
 python -m playwright install chromium
 ```
 
-For Comet profile access, launch Comet with a remote-debugging port and set
-`[browser].cdp_url` accordingly, or let Kerstro use its separate configured
-profile. Do not point the automated browser at a profile that is concurrently
-in use by a regular browser process.
+For Comet profile access, start the existing Comet process with a
+remote-debugging port and set `[browser].cdp_url` accordingly. Kerstro only
+attaches to that process and never starts another one.
 
 ## Offline validation
 
@@ -183,10 +180,8 @@ python scripts/live_smoke_test.py
 - Press **Esc** to stop the active turn, desktop automation, speech, planning
   task, and managed background processes.
 - Kerstro reuses an already-open matching application window by default.
-- Browser automation attaches to the running Comet instance at
-  `[browser].cdp_url`; it does not launch a new browser when attachment fails.
-- A new browser page/profile launch is opt-in through the browser action's
-  `new_page=true` argument. The configured default browser remains Comet.
+- Browser automation attaches to the running browser at `[browser].cdp_url`;
+  it fails clearly if no remote-debugging endpoint is available.
 
 The smoke test prints PASS/FAIL for local capabilities and skips optional
 Office checks when Office is unavailable. It may leave Notepad, Calculator,

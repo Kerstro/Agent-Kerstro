@@ -60,7 +60,6 @@ WINDOWS_APP_IDS = {
 }
 
 APP_LABELS = {
-    "comet": ("Comet",),
     "vscode": ("Visual Studio Code", "VS Code"),
     "windows_terminal": ("Windows Terminal", "Terminal"),
     "powershell": ("PowerShell", "Windows PowerShell"),
@@ -178,7 +177,7 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
         self._register(
             "open_approved_app",
-            "Open a Windows app by known name, installed Start-menu name, executable path, or URI protocol. Opens web service shortcuts in Comet. Also open Kerstro's workspace folder.",
+            "Open an approved Windows app or URL in the already-attached browser. Also open Kerstro's workspace folder.",
             {
                 "type": "object",
                 "properties": {
@@ -977,26 +976,21 @@ class ToolRegistry:
         if app == "workspace":
             os.startfile(str(self.workspace))
             return "Opened Kerstro's workspace folder."
-        if app == "browser":
-            app = "comet"
+        if app in {"browser", "comet"}:
+            raise ToolError(
+                "Kerstro never launches Comet. Start the browser with remote "
+                "debugging and use browser tools to attach to it."
+            )
         if app in WEB_APP_URLS:
-            self._open_web_app(app)
-            return f"Opened {WEB_APP_NAMES[app]} in Comet."
+            if self.browser_tools is None:
+                raise ToolError(
+                    "Browser tools are disabled; enable [browser].enabled and "
+                    "start the existing browser with remote debugging."
+                )
+            result = self.browser_tools.browser_open({"url": WEB_APP_URLS[app]})
+            return f"Opened {WEB_APP_NAMES[app]} in the attached browser. {result}"
         self._open_desktop_app(app)
         return f"Opened {self._app_display_name(app)}."
-
-    def _open_web_app(self, app: str) -> None:
-        comet_path = self._find_comet_executable()
-        if comet_path is not None:
-            subprocess.Popen([str(comet_path), WEB_APP_URLS[app]], shell=False)
-            return
-        comet_shortcut = self._find_start_menu_shortcut("comet")
-        if comet_shortcut is not None:
-            os.startfile(str(comet_shortcut), arguments=WEB_APP_URLS[app])
-            return
-        raise ToolError(
-            "Comet was not found. Install Comet Desktop before opening web apps."
-        )
 
     def _open_desktop_app(self, app: str) -> None:
         if app == "windows_settings":
@@ -1083,8 +1077,6 @@ class ToolRegistry:
 
     @staticmethod
     def _app_display_name(app: str) -> str:
-        if app == "comet":
-            return "Comet"
         if app == "windows_settings":
             return "Windows Settings"
         return APP_LABELS.get(app, (app.replace("_", " ").title(),))[0]
@@ -1096,18 +1088,7 @@ class ToolRegistry:
         system_root = _environment_path("SystemRoot")
         candidates: list[Path] = []
 
-        if app == "comet":
-            candidates.extend(
-                _paths(
-                    local_appdata / "Perplexity" / "Comet" / "Application" / "comet.exe",
-                    local_appdata / "Programs" / "Comet" / "Comet.exe",
-                    program_files / "Perplexity" / "Comet" / "Application" / "comet.exe",
-                )
-            )
-            path = shutil.which("comet.exe")
-            if path:
-                candidates.append(Path(path))
-        elif app == "outlook":
+        if app == "outlook":
             candidates.extend(
                 _paths(
                     program_files / "Microsoft Office" / "root" / "Office16" / "OUTLOOK.EXE",
@@ -1231,9 +1212,6 @@ class ToolRegistry:
             candidates.extend(_paths(system_root / "System32" / "mspaint.exe"))
 
         return next((candidate for candidate in candidates if candidate.is_file()), None)
-
-    def _find_comet_executable(self) -> Path | None:
-        return self._find_desktop_executable("comet")
 
     @staticmethod
     def _find_start_menu_shortcut(app: str) -> Path | None:

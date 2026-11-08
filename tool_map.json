@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "open_approved_app",
-      "description": "Open a Windows app by known name, installed Start-menu name, executable path, or URI protocol. Opens web service shortcuts in Comet. Also open Kerstro's workspace folder.",
+      "description": "Open an approved Windows app or URL in the already-attached browser. Also open Kerstro's workspace folder.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1083,7 +1083,7 @@
     },
     {
       "name": "browser_open",
-      "description": "Open a URL in the attached Comet/Chrome/Edge browser.",
+      "description": "Open a URL in the already-attached browser.",
       "parameters": {
         "type": "object",
         "properties": {

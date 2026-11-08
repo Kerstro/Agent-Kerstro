@@ -116,39 +116,21 @@ class ToolTests(unittest.TestCase):
             r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude"
         )
 
-    def test_browser_opens_comet_not_the_system_default(self):
-        local_appdata = self.root / "local-appdata"
-        comet = local_appdata / "Perplexity" / "Comet" / "Application" / "comet.exe"
-        comet.parent.mkdir(parents=True)
-        comet.touch()
-        with (
-            patch.dict(os.environ, {"LOCALAPPDATA": str(local_appdata)}),
-            patch("tools.subprocess.Popen") as popen,
-        ):
+    def test_browser_does_not_launch_a_new_comet_instance(self):
+        with patch("tools.subprocess.Popen") as popen:
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "browser"})
             )
+        self.assertIn("never launches Comet", result)
+        popen.assert_not_called()
 
-        self.assertIn("Opened Comet.", result)
-        popen.assert_called_once_with([str(comet)], shell=False)
-
-    def test_web_app_opens_url_in_comet(self):
-        local_appdata = self.root / "local-appdata"
-        comet = local_appdata / "Perplexity" / "Comet" / "Application" / "comet.exe"
-        comet.parent.mkdir(parents=True)
-        comet.touch()
-        with (
-            patch.dict(os.environ, {"LOCALAPPDATA": str(local_appdata)}),
-            patch("tools.subprocess.Popen") as popen,
-        ):
+    def test_web_app_requires_an_attached_browser(self):
+        with patch("tools.subprocess.Popen") as popen:
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "google_ai_studio"})
             )
-
-        self.assertIn("Google AI Studio", result)
-        popen.assert_called_once_with(
-            [str(comet), "https://aistudio.google.com/"], shell=False
-        )
+        self.assertIn("Browser tools are disabled", result)
+        popen.assert_not_called()
 
     def test_app_launcher_accepts_dynamic_app_names(self):
         open_tool = next(

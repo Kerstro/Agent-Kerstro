@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from rails import ApprovalBroker
+from performance import timed_span
 from vision import VisionProvider, VisionProviderError
 
 
@@ -102,11 +103,13 @@ class DesktopAutomation:
         vision_provider: VisionProvider | None = None,
         screenshot_capture: Any | None = None,
         owner_mode: bool = True,
+        performance_trace: Any | None = None,
     ) -> None:
         config = config or {}
         self.approval_broker = approval_broker
         self.action_log = action_log
         self.owner_mode = owner_mode
+        self._performance_trace = performance_trace
         self.blocked_apps = (
             ()
             if owner_mode
@@ -269,11 +272,13 @@ class DesktopAutomation:
                 return control
         raise AutomationError("The requested control was not found in this window.")
 
+    @timed_span("uia_tree_read")
     def _controls(self, window: Any, limit: int | None = None) -> list[Any]:
         controls = window.descendants()
         cap = self.control_limit if limit is None else limit
         return controls if cap <= 0 else controls[:cap]
 
+    @timed_span("window_enumeration")
     def _windows(self) -> list[Any]:
         return [
             window

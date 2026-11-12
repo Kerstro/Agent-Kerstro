@@ -61,12 +61,14 @@ class Agent:
         playbooks_path: Path | None = None,
         activity_indicator: Any | None = None,
         quiet_tools: set[str] | None = None,
+        performance_trace: Any | None = None,
     ) -> None:
         self.name = name
         self.owner_mode = owner_mode
         self.skills_path = skills_path
         self.playbooks_path = playbooks_path
         self.activity_indicator = activity_indicator
+        self._performance_trace = performance_trace
         self.quiet_tools = {name.casefold() for name in (quiet_tools or set())}
         self.personality = personality
         self.provider = provider
@@ -202,7 +204,28 @@ class Agent:
                             ):
                                 self.activity_indicator.begin()
                                 activity_started = True
-                            result = self.tools.execute(call)
+                            tool_started = time.perf_counter()
+                            tool_outcome = "failed"
+                            try:
+                                result = self.tools.execute(call)
+                                tool_outcome = (
+                                    "failed"
+                                    if result.startswith("Tool execution failed")
+                                    else "completed"
+                                )
+                            finally:
+                                self._record_performance(
+                                    "tool_call",
+                                    (time.perf_counter() - tool_started) * 1000,
+                                    outcome=tool_outcome,
+                                    **(
+                                        {"operation": call.name}
+                                        if re.fullmatch(
+                                            r"[a-z][a-z0-9_]{0,63}", call.name
+                                        )
+                                        else {}
+                                    ),
+                                )
                         fingerprint = call.name + json.dumps(
                             call.arguments, sort_keys=True, ensure_ascii=False
                         )
@@ -272,6 +295,28 @@ class Agent:
         if self.fallback_provider and self.fallback_provider != primary:
             providers.append(self.fallback_provider)
         partial: list[str] = []
+        tokens_in_estimate = 0
+        if self._performance_trace is not None:
+            input_chars = len(system) + sum(
+                len(str(message.get("content", "")))
+                + len(json.dumps(message.get("tool_calls", []), ensure_ascii=False))
+                for message in messages
+            )
+            if self.tools is not None:
+                input_chars += len(
+                    json.dumps(
+                        [
+                            {
+                                "name": spec.name,
+                                "description": spec.description,
+                                "parameters": spec.parameters,
+                            }
+                            for spec in self.tools.specs
+                        ],
+                        ensure_ascii=False,
+                    )
+                )
+            tokens_in_estimate = (input_chars + 3) // 4
         for provider_index, provider_name in enumerate(providers):
             attempts = self.provider_retries + 1 if provider_name == primary else 1
             for attempt in range(attempts):
@@ -291,6 +336,9 @@ class Agent:
                         "\nThe previous provider stopped mid-response. Continue from "
                         "the supplied partial assistant text without repeating it."
                     )
+                attempt_started = time.perf_counter()
+                first_token_ms: float | None = None
+                output_chars = 0
                 try:
                     for event in self._stream_provider(
                         retry_system,
@@ -303,9 +351,51 @@ class Agent:
                     ):
                         if isinstance(event, str):
                             partial.append(event)
+                            if event and self._performance_trace is not None:
+                                output_chars += len(event)
+                                if first_token_ms is None:
+                                    first_token_ms = (
+                                        time.perf_counter() - attempt_started
+                                    ) * 1000
+                        elif self._performance_trace is not None:
+                            if first_token_ms is None:
+                                first_token_ms = (
+                                    time.perf_counter() - attempt_started
+                                ) * 1000
+                            output_chars += len(
+                                json.dumps(
+                                    {
+                                        "name": event.name,
+                                        "arguments": event.arguments,
+                                    },
+                                    ensure_ascii=False,
+                                )
+                            )
                         yield event
+                    self._record_performance(
+                        "model_call",
+                        (time.perf_counter() - attempt_started) * 1000,
+                        outcome="completed",
+                        provider=provider_name,
+                        attempt=attempt + 1,
+                        retries=attempt,
+                        first_token_ms=first_token_ms,
+                        tokens_in_estimate=tokens_in_estimate,
+                        tokens_out_estimate=(output_chars + 3) // 4,
+                    )
                     return
                 except ProviderError as exc:
+                    self._record_performance(
+                        "model_call",
+                        (time.perf_counter() - attempt_started) * 1000,
+                        outcome="failed",
+                        provider=provider_name,
+                        attempt=attempt + 1,
+                        retries=attempt,
+                        first_token_ms=first_token_ms,
+                        tokens_in_estimate=tokens_in_estimate,
+                        tokens_out_estimate=(output_chars + 3) // 4,
+                    )
                     if attempt < attempts - 1 and exc.retryable:
                         delay = (
                             self.retry_backoff_seconds[
@@ -334,6 +424,18 @@ class Agent:
         raise ProviderError("No configured model provider could complete this turn.")
 
     def _compact_context(self, messages: list[Message]) -> list[Message]:
+        if self._performance_trace is None:
+            return self._compact_context_impl(messages)
+        started = time.perf_counter()
+        try:
+            return self._compact_context_impl(messages)
+        finally:
+            self._record_performance(
+                "context_compaction",
+                (time.perf_counter() - started) * 1000,
+            )
+
+    def _compact_context_impl(self, messages: list[Message]) -> list[Message]:
         total_chars = sum(len(str(message.get("content", ""))) for message in messages)
         if (
             len(messages) <= self.compact_after_messages
@@ -400,6 +502,12 @@ class Agent:
                 break
             compacted.pop(1)
         return compacted
+
+    def _record_performance(
+        self, stage: str, duration_ms: float, **fields: Any
+    ) -> None:
+        if self._performance_trace is not None:
+            self._performance_trace.record(stage, duration_ms, **fields)
 
     def _save_task_state(
         self,

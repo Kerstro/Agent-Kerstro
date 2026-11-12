@@ -6,9 +6,12 @@ import json
 import os
 import queue
 import threading
+import time
 import urllib.error
 import urllib.request
 from typing import Any, Callable
+
+from performance import timed_span
 
 
 class SpeechError(Exception):
@@ -18,6 +21,8 @@ class SpeechError(Exception):
 class _SpeechRequest:
     def __init__(self, text: str) -> None:
         self.text = text
+        self.started_at = time.perf_counter()
+        self.first_word_ms: float | None = None
         self.completed = threading.Event()
         self.error: SpeechError | None = None
 
@@ -30,11 +35,13 @@ class SpeechOutput:
         elevenlabs_voice_id: str = "sORaZLDX8cooqyXRc4BC",
         elevenlabs_model: str = "eleven_flash_v2_5",
         on_notice: Callable[[str], None] | None = None,
+        performance_trace: Any | None = None,
     ) -> None:
         self.provider = provider
         self.elevenlabs_voice_id = elevenlabs_voice_id
         self.elevenlabs_model = elevenlabs_model
         self.on_notice = on_notice or (lambda _message: None)
+        self._performance_trace = performance_trace
         self.on_speech_start: Callable[[], None] = lambda: None
         self.on_speech_end: Callable[[], None] = lambda: None
         self.speaking = threading.Event()
@@ -48,6 +55,7 @@ class SpeechOutput:
         self._windows_start_error: SpeechError | None = None
         self._windows_call_lock = threading.Lock()
 
+    @timed_span("speech_output")
     def speak_sentence(self, text: str) -> None:
         if not text.strip():
             return
@@ -124,11 +132,28 @@ class SpeechOutput:
             raise SpeechError("The Windows speech worker stopped unexpectedly.")
 
     def _windows_speech_loop(self) -> None:
+        active_request: _SpeechRequest | None = None
+
+        def on_started_word(_name: str, _location: int, _length: int) -> None:
+            request = active_request
+            if request is None or request.first_word_ms is not None:
+                return
+            request.first_word_ms = (
+                time.perf_counter() - request.started_at
+            ) * 1000
+            if self._performance_trace is not None:
+                self._performance_trace.record(
+                    "speech_output",
+                    request.first_word_ms,
+                    operation="first_word",
+                )
+
         try:
             import pyttsx3
 
             engine = pyttsx3.init()
             engine.startLoop(False)
+            engine.connect("started-word", on_started_word)
             self._engine = engine
         except Exception as exc:
             self._windows_start_error = SpeechError(
@@ -138,8 +163,8 @@ class SpeechOutput:
             return
 
         self._windows_ready.set()
-        active_request: _SpeechRequest | None = None
         close_requested = False
+
         try:
             while not close_requested or active_request is not None:
                 try:
@@ -157,9 +182,10 @@ class SpeechOutput:
                         request.completed.set()
                     else:
                         try:
-                            engine.say(request.text)
                             active_request = request
+                            engine.say(request.text)
                         except Exception as exc:
+                            active_request = None
                             request.error = SpeechError(
                                 f"Windows speech failed: {exc}"
                             )

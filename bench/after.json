@@ -1,0 +1,169 @@
+{
+  "mode": "offline",
+  "model": "scripted fake provider",
+  "simulated_latency_seconds_per_call": 0.1,
+  "startup_mean_seconds": 0.0262,
+  "pass_rate": 1.0,
+  "scenarios": [
+    {
+      "scenario": "simple-answer",
+      "mean_seconds": 0.104,
+      "p95_seconds": 0.1046,
+      "model_calls_per_task": 1,
+      "tokens_in_estimate_per_call": 988,
+      "tokens_out_estimate_per_call": 8,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "app-discovery",
+      "mean_seconds": 0.2084,
+      "p95_seconds": 0.211,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1017,
+      "tokens_out_estimate_per_call": 9.5,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "open-app",
+      "mean_seconds": 0.208,
+      "p95_seconds": 0.2086,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1012,
+      "tokens_out_estimate_per_call": 11,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "type-and-save-note",
+      "mean_seconds": 0.3195,
+      "p95_seconds": 0.3228,
+      "model_calls_per_task": 3,
+      "tokens_in_estimate_per_call": 1045,
+      "tokens_out_estimate_per_call": 14.7,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "create-folder-files",
+      "mean_seconds": 0.3169,
+      "p95_seconds": 0.319,
+      "model_calls_per_task": 3,
+      "tokens_in_estimate_per_call": 1075,
+      "tokens_out_estimate_per_call": 19.3,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "read-uia-tree",
+      "mean_seconds": 0.2072,
+      "p95_seconds": 0.208,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1018.5,
+      "tokens_out_estimate_per_call": 9.5,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "ocr-window",
+      "mean_seconds": 0.2114,
+      "p95_seconds": 0.2148,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1014,
+      "tokens_out_estimate_per_call": 9,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "browser-read",
+      "mean_seconds": 0.2267,
+      "p95_seconds": 0.2538,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1016,
+      "tokens_out_estimate_per_call": 9.5,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "csv-summary",
+      "mean_seconds": 0.2086,
+      "p95_seconds": 0.21,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1018,
+      "tokens_out_estimate_per_call": 11.5,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "multi-tool-turn",
+      "mean_seconds": 0.2298,
+      "p95_seconds": 0.2677,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1056,
+      "tokens_out_estimate_per_call": 19.5,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "long-history-compaction",
+      "mean_seconds": 0.1039,
+      "p95_seconds": 0.1041,
+      "model_calls_per_task": 1,
+      "tokens_in_estimate_per_call": 1245,
+      "tokens_out_estimate_per_call": 8,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "screen-capture",
+      "mean_seconds": 0.2224,
+      "p95_seconds": 0.2494,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1018.5,
+      "tokens_out_estimate_per_call": 9.5,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "process-list",
+      "mean_seconds": 0.2069,
+      "p95_seconds": 0.2079,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1008.5,
+      "tokens_out_estimate_per_call": 9.5,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "file-search",
+      "mean_seconds": 0.2077,
+      "p95_seconds": 0.2083,
+      "model_calls_per_task": 2,
+      "tokens_in_estimate_per_call": 1013.5,
+      "tokens_out_estimate_per_call": 9,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "verified-file-write",
+      "mean_seconds": 0.3179,
+      "p95_seconds": 0.3207,
+      "model_calls_per_task": 3,
+      "tokens_in_estimate_per_call": 1039.7,
+      "tokens_out_estimate_per_call": 14.7,
+      "pass_rate": 1.0,
+      "runs": 3
+    },
+    {
+      "scenario": "runtime-startup",
+      "mean_seconds": 0.0262,
+      "p95_seconds": 0.0456,
+      "model_calls_per_task": 0,
+      "tokens_in_estimate_per_call": 0,
+      "tokens_out_estimate_per_call": 0,
+      "pass_rate": 1.0,
+      "runs": 3
+    }
+  ]
+}

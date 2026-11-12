@@ -1,12 +1,16 @@
+import json
 import unittest
 import io
 import os
+import tempfile
 import threading
 import types
 import urllib.error
 from http.client import HTTPMessage
+from pathlib import Path
 from unittest.mock import patch
 
+from performance import PerformanceTrace
 from speech import SentenceSpeaker, SpeechOutput
 
 
@@ -76,6 +80,14 @@ class FakeWindowsEngine:
         self.stopped = threading.Event()
         self.started = threading.Event()
         self.auto_finish = True
+        self.started_word_callback = None
+
+    def connect(self, _event, callback):
+        self.started_word_callback = callback
+        return "started-word"
+
+    def disconnect(self, _connection):
+        self.started_word_callback = None
 
     def _record_thread(self):
         self.thread_ids.append(threading.get_ident())
@@ -86,6 +98,8 @@ class FakeWindowsEngine:
     def say(self, text):
         self._record_thread()
         self.said.append(text)
+        if self.started_word_callback is not None:
+            self.started_word_callback("say", 0, 4)
         self.is_busy = True
         self.started.set()
         self.stopped.clear()
@@ -118,6 +132,25 @@ class WindowsSpeechThreadTests(unittest.TestCase):
         )
         self.pyttsx3_patch.start()
         self.addCleanup(self.pyttsx3_patch.stop)
+
+    def test_first_word_latency_is_logged_without_speech_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "action-log.jsonl"
+            self.output._performance_trace = PerformanceTrace(log_path)
+            self.output.speak_sentence("Private phrase.")
+            self.output.close()
+
+            contents = log_path.read_text(encoding="utf-8")
+            records = [json.loads(line) for line in contents.splitlines()]
+
+        first_word = [
+            record
+            for record in records
+            if record.get("operation") == "first_word"
+        ]
+        self.assertEqual(len(first_word), 1)
+        self.assertGreaterEqual(first_word[0]["duration_ms"], 0)
+        self.assertNotIn("Private phrase", contents)
 
     def test_consecutive_calls_from_different_threads_share_owner_thread(self):
         caller_ids = []

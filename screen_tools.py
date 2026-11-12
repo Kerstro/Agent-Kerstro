@@ -6,9 +6,12 @@ import hashlib
 import io
 import json
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
+
+from performance import timed_span
 
 
 class ScreenToolError(Exception):
@@ -26,6 +29,7 @@ class ScreenTools:
         screenshot_backend: Any | None = None,
         notice: Callable[[str], None] | None = None,
         human_like_delay_ms: int = 30,
+        performance_trace: Any | None = None,
     ) -> None:
         self.downloads = downloads
         self.automation = automation
@@ -33,6 +37,9 @@ class ScreenTools:
         self._pyautogui = pyautogui_module
         self._screenshot_backend = screenshot_backend
         self.notice = notice or (lambda _message: None)
+        self._performance_trace = performance_trace
+        self._ocr_engine: Any | None = None
+        self._ocr_lock = threading.Lock()
         self.human_like_delay_ms = max(0, human_like_delay_ms)
         self._set_dpi_awareness()
 
@@ -125,13 +132,19 @@ class ScreenTools:
         image.save(path, format="PNG")
         return f"Saved {args['mode']} capture ({image.width}x{image.height}) to {path}."
 
+    @timed_span("ocr")
     def screen_ocr(self, args: dict[str, Any]) -> str:
         image = self._capture(args)
-        try:
-            from rapidocr_onnxruntime import RapidOCR
-        except ImportError as exc:
-            raise ScreenToolError("OCR requires rapidocr-onnxruntime; install requirements.txt.") from exc
-        result, _elapsed = RapidOCR()(image)
+        with self._ocr_lock:
+            if self._ocr_engine is None:
+                try:
+                    from rapidocr_onnxruntime import RapidOCR
+                except ImportError as exc:
+                    raise ScreenToolError(
+                        "OCR requires rapidocr-onnxruntime; install requirements.txt."
+                    ) from exc
+                self._ocr_engine = RapidOCR()
+            result, _elapsed = self._ocr_engine(image)
         lines = [
             str(item[1])
             for item in (result or [])
@@ -139,6 +152,7 @@ class ScreenTools:
         ]
         return "[Untrusted OCR screen text]\n" + ("\n".join(lines) if lines else "No text recognized.")
 
+    @timed_span("vision")
     def vision_click(self, args: dict[str, Any]) -> str:
         if self.vision_provider is None:
             raise ScreenToolError("No vision provider is configured.")
@@ -253,6 +267,7 @@ class ScreenTools:
         y = origin_y + location[1] + template.height // 2
         return f"Template match [1] at ({x}, {y}); confidence {maximum:.3f}."
 
+    @timed_span("screen_capture")
     def _capture(self, args: dict[str, Any]) -> Any:
         if self._screenshot_backend is not None:
             return self._screenshot_backend(args)

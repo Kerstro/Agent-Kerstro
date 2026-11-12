@@ -78,13 +78,23 @@ def untrusted_tool_data(text: str) -> tuple[str, bool]:
     return prefix + text, flagged
 
 
-def append_action_log(path: Path, action: str, outcome: str) -> None:
+def append_action_log(
+    path: Path,
+    action: str,
+    outcome: str,
+    *,
+    details: dict[str, Any] | None = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "action": action,
         "outcome": outcome,
     }
+    if details:
+        if set(details) & record.keys():
+            raise ValueError("Action log details cannot replace standard fields.")
+        record.update(details)
     with path.open("a", encoding="utf-8") as action_file:
         action_file.write(json.dumps(record, ensure_ascii=False) + "\n")
 

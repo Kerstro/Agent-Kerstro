@@ -9,6 +9,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+from performance import timed_span
+
 
 class BrowserToolError(Exception):
     """A plain-language browser operation failure."""
@@ -58,10 +60,12 @@ class BrowserTools:
         profile_directory: Path,
         default_browser: str = "comet",
         page_factory: Callable[[], Any] | None = None,
+        performance_trace: Any | None = None,
     ) -> None:
         self.cdp_url = cdp_url
         self.profile_directory = profile_directory
         self.default_browser = default_browser
+        self._performance_trace = performance_trace
         self._playwright: Any | None = None
         self._browser: Any | None = None
         self._context: Any | None = None
@@ -106,12 +110,14 @@ class BrowserTools:
             result.append((name, descriptions[name], schema, getattr(self, name)))
         return result
 
+    @timed_span("browser_action")
     def browser_open(self, args: dict[str, Any]) -> str:
         url = self._url(args["url"])
         page = self._page()
         page.goto(url, wait_until="domcontentloaded", timeout=60000)
         return f"Opened {page.url}; title: {page.title()}."
 
+    @timed_span("browser_action")
     def browser_tabs(self, _args: dict[str, Any]) -> str:
         context = self._context_or_page()
         pages = list(getattr(context, "pages", [context]))
@@ -120,17 +126,20 @@ class BrowserTools:
             ensure_ascii=False,
         )
 
+    @timed_span("browser_action")
     def browser_read_page(self, args: dict[str, Any]) -> str:
         page = self._page()
         locator = page.locator(args["selector"]) if args.get("selector") else page.locator("body")
         return str(locator.inner_text(timeout=15000))
 
+    @timed_span("browser_action")
     def browser_click(self, args: dict[str, Any]) -> str:
         page = self._page()
         page.locator(args["selector"]).click(timeout=15000)
         page.wait_for_load_state("domcontentloaded", timeout=15000)
         return f"Clicked selector; current page: {page.title()} ({page.url})."
 
+    @timed_span("browser_action")
     def browser_fill(self, args: dict[str, Any]) -> str:
         page = self._page()
         page.locator(args["selector"]).fill(args["text"], timeout=15000)
@@ -139,6 +148,7 @@ class BrowserTools:
             raise BrowserToolError("Browser field did not pass value verification.")
         return f"Filled and verified selector on {page.url}."
 
+    @timed_span("browser_action")
     def browser_download(self, args: dict[str, Any]) -> str:
         url = self._url(args["url"])
         destination = Path(args["destination"]).expanduser().resolve()
@@ -151,6 +161,7 @@ class BrowserTools:
             raise BrowserToolError("The browser download did not pass verification.")
         return f"Downloaded {len(content)} bytes to {destination}."
 
+    @timed_span("browser_action")
     def browser_screenshot(self, args: dict[str, Any]) -> str:
         destination = Path(args["path"]).expanduser().resolve()
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -159,11 +170,13 @@ class BrowserTools:
             raise BrowserToolError("Browser screenshot was not written.")
         return f"Saved page screenshot to {destination}."
 
+    @timed_span("browser_action")
     def browser_wait(self, args: dict[str, Any]) -> str:
         timeout = int(args.get("timeout_ms", 30000))
         self._page().locator(args["selector"]).wait_for(timeout=timeout)
         return f"Found selector on {self._page().url}."
 
+    @timed_span("browser_action")
     def web_fetch(self, args: dict[str, Any]) -> str:
         url = self._url(args["url"])
         request = urllib.request.Request(url, headers={"User-Agent": "Kerstro/2.0"})
@@ -180,6 +193,7 @@ class BrowserTools:
         links = "\n".join(f"- {label}: {urllib.parse.urljoin(url, href)}" for label, href in parser.links[:100])
         return f"Fetched {url}\n\n{ ' '.join(parser.parts)[:50000] }\n\nLinks:\n{links}"
 
+    @timed_span("browser_action")
     def web_search(self, args: dict[str, Any]) -> str:
         query = str(args["query"]).strip()
         if not query:

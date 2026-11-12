@@ -9,6 +9,7 @@ from typing import Any
 
 from speech import SentenceSpeaker, SpeechError, SpeechOutput
 from transcription import Transcriber, TranscriptionError
+from performance import timed_span
 
 
 class VoiceError(Exception):
@@ -23,6 +24,7 @@ class VoiceController:
         agent_cancel: Callable[[], None],
         speech: SpeechOutput,
         voice_config: dict[str, Any],
+        performance_trace: Any | None = None,
     ) -> None:
         try:
             from pynput import keyboard
@@ -38,6 +40,7 @@ class VoiceController:
         self.events = events
         self.agent_cancel = agent_cancel
         self.speech = speech
+        self._performance_trace = performance_trace
         self.sample_rate = int(voice_config.get("sample_rate", 16000))
         self.channels = int(voice_config.get("channels", 1))
         self.key_name = str(
@@ -250,6 +253,7 @@ class VoiceController:
         with self._audio_lock:
             self._audio_blocks.append(indata.copy())
 
+    @timed_span("transcription")
     def _transcribe_and_send(self, audio: Any) -> None:
         try:
             if self._transcriber is None:

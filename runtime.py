@@ -31,6 +31,7 @@ from email_access import (
 from heartbeat import Heartbeat, HeartbeatError
 from providers import ProviderError, stream_reply
 from planning_tools import PlanningTools
+from performance import PerformanceTrace, timed_span
 from rails import ApprovalBroker, ApprovalRequest
 from screen_tools import ScreenTools
 from speech import SentenceSpeaker, SpeechError, SpeechOutput
@@ -84,6 +85,7 @@ def _migrate_legacy_state(root: Path) -> None:
 
 class Runtime:
     def __init__(self, *, enable_voice: bool) -> None:
+        startup_started = time.perf_counter()
         self.events: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.config = self._load_config()
         overlay_config = self.config.get("overlay", {})
@@ -102,6 +104,12 @@ class Runtime:
         self.memory_path = _configured_path(ROOT, paths["memory"])
         self.state_path = _configured_path(ROOT, paths["heartbeat_state"])
         self.action_log = _configured_path(ROOT, paths["action_log"])
+        performance_config = self.config.get("performance", {})
+        self.performance_trace = (
+            PerformanceTrace(self.action_log)
+            if bool(performance_config.get("enabled", False))
+            else None
+        )
         self._last_activity = time.monotonic()
         self._approval_prompt_shown: set[str] = set()
         self._pending_approval_requests: dict[str, ApprovalRequest] = {}
@@ -141,6 +149,7 @@ class Runtime:
             config=self.config.get("automation", {}),
             vision_provider=self.vision_provider,
             owner_mode=self.owner_mode,
+            performance_trace=self.performance_trace,
         )
         system_config = self.config.get("system", {})
         self.system_tools = SystemTools(
@@ -159,6 +168,7 @@ class Runtime:
             human_like_delay_ms=int(
                 self.config.get("screen", {}).get("human_like_delay_ms", 30)
             ),
+            performance_trace=self.performance_trace,
         )
         browser_config = self.config.get("browser", {})
         self.browser_tools = BrowserTools(
@@ -167,6 +177,7 @@ class Runtime:
                 ROOT, str(browser_config.get("profile_directory", "browser_profile"))
             ),
             default_browser=str(browser_config.get("default_browser", "comet")),
+            performance_trace=self.performance_trace,
         )
         self.document_tools = DocumentTools(
             downloads=_configured_path(ROOT, paths["downloads"])
@@ -313,6 +324,7 @@ class Runtime:
             owner_mode=self.owner_mode,
             activity_indicator=self.activity_indicator,
             quiet_tools=self.quiet_tools,
+            performance_trace=self.performance_trace,
         )
         self.planning_tools = PlanningTools(
             state_path=_configured_path(ROOT, paths["background_tasks"]),
@@ -355,16 +367,22 @@ class Runtime:
                         "elevenlabs_model", "eleven_flash_v2_5"
                     ),
                     on_notice=lambda text: self.events.put(("notice", text)),
+                    performance_trace=self.performance_trace,
                 )
                 self.voice = VoiceController(
                     events=self.events,
                     agent_cancel=self.agent.cancel,
                     speech=self.speech,
                     voice_config=self.config["voice"],
+                    performance_trace=self.performance_trace,
                 )
             except (ImportError, OSError, ValueError, SpeechError, VoiceError) as exc:
                 self.events.put(("voice_error", str(exc)))
                 self.voice = None
+        if self.performance_trace is not None:
+            self.performance_trace.record(
+                "startup", (time.perf_counter() - startup_started) * 1000
+            )
 
     @staticmethod
     def _load_config() -> dict[str, Any]:
@@ -444,6 +462,7 @@ class Runtime:
             ),
             activity_indicator=self.activity_indicator,
             quiet_tools=self.quiet_tools,
+            performance_trace=self.performance_trace,
         )
         prompt = (
             f"Specialist role: {specialty}. Analyze the goal independently and give "
@@ -580,6 +599,7 @@ class Runtime:
                 self._close_frontend()
         print("Goodbye.")
 
+    @timed_span("startup")
     def _start_frontend(self) -> None:
         settings = self.config.get("frontend", {})
         if not bool(settings.get("enabled", True)):

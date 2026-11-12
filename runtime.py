@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import os
 import queue
 import shutil
@@ -81,6 +82,19 @@ def _migrate_legacy_state(root: Path) -> None:
         if old_path.is_file() and not new_path.exists():
             new_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(old_path, new_path)
+
+
+def _frontend_interpreter(root: Path) -> str:
+    if importlib.util.find_spec("PySide6"):
+        return sys.executable
+
+    virtualenv_python = root / ".venv" / "Scripts" / "python.exe"
+    pyside_package = (
+        virtualenv_python.parent.parent / "Lib" / "site-packages" / "PySide6"
+    )
+    if virtualenv_python.is_file() and pyside_package.is_dir():
+        return str(virtualenv_python)
+    return sys.executable
 
 
 class Runtime:
@@ -607,7 +621,7 @@ class Runtime:
         script = ROOT / "frontend" / "chat_window.py"
         try:
             process = subprocess.Popen(
-                [sys.executable, "-u", str(script)],
+                [_frontend_interpreter(ROOT), "-u", str(script)],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=None,

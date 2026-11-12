@@ -38,6 +38,10 @@ cancel the active turn. Disable it with `frontend.enabled = false` in
 `config.toml`. The frontend is a separate PySide6 process and communicates
 through a local JSON-lines pipe, so it does not launch files through Windows
 file associations.
+If the frontend reports that `PySide6` is missing, launch Kerstro with the
+project interpreter shown above. When the current interpreter lacks PySide6
+but the project `.venv` has it installed, the frontend automatically uses that
+virtual environment.
 
 Voice chat:
 

@@ -100,3 +100,16 @@ Run from the repository root:
 Compare scenario `pass_rate` values with `bench\baseline.json`; a lower value
 is a regression. Live token estimates are character-based and should not be
 treated as provider-reported token usage.
+
+## Follow-up - frontend PySide6 interpreter mismatch
+
+- Reproduced the reported frontend import failure: system Python 3.12 had no
+  `PySide6`, while the project `.venv` had PySide6 6.12 and imported every
+  frontend Qt module successfully.
+- Updated the frontend launcher to use the current interpreter when it can
+  import PySide6, or fall back to `.venv\Scripts\python.exe` when the current
+  interpreter lacks Qt and the project virtual environment contains it.
+- Added interpreter-selection tests for all three cases and documented the
+  behavior in README.
+- Live window display was not opened during validation; Qt imports and all
+  project tests are checked separately.

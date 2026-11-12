@@ -207,3 +207,37 @@ capability evaluation with:
 ```
 
 This check uses no network or credentials.
+
+## Performance diagnostics and benchmarks
+
+Timing telemetry is disabled by default. To enable it, add this section to
+`config.toml`:
+
+```toml
+[performance]
+enabled = true
+```
+
+When enabled, stage durations and safe counters are appended to the configured
+action log. Prompts, tool arguments, tool results, secrets, and recognized screen
+text are not recorded. Remove the section or set `enabled = false` to disable
+timing records.
+
+Run the isolated, fake-provider benchmark from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe bench\run_bench.py --mode offline --runs 3 --latency-seconds 0.1 --output bench\after.json
+```
+
+It uses temporary files and generated local fixtures; no desktop apps, network,
+or provider credentials are needed. Compare each scenario's `pass_rate` with
+`bench\baseline.json`; a lower pass rate is a regression. Token counts are
+character-based estimates, not provider-reported usage.
+
+Live provider measurements make real model requests and require local
+credentials/service setup:
+
+```powershell
+.\.venv\Scripts\python.exe bench\run_bench.py --mode live --model gemini --runs 3
+.\.venv\Scripts\python.exe bench\run_bench.py --mode live --model ollama --runs 3
+```

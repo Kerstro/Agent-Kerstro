@@ -8,7 +8,9 @@ from email_access import (
     EmailProviderError,
     FallbackEmailProvider,
     GmailAPIProvider,
+    GmailDraftAPIProvider,
     GmailIMAPProvider,
+    create_draft_provider,
     create_email_provider,
 )
 
@@ -164,6 +166,23 @@ class EmailAccessTests(unittest.TestCase):
                     {"gmail_provider": "api", "token_file": "../outside.json"},
                     root=Path(temp),
                 )
+
+    def test_email_provider_factories_resolve_project_relative_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            reader = create_email_provider(
+                {"gmail_provider": "api", "token_file": "reader-token.json"},
+                root=root,
+            )
+            writer = create_draft_provider(
+                {"compose_token_file": "compose-token.json"},
+                root=root,
+            )
+
+        self.assertIsInstance(reader, GmailAPIProvider)
+        self.assertIsInstance(writer, GmailDraftAPIProvider)
+        self.assertEqual(reader.token_file, root / "reader-token.json")
+        self.assertEqual(writer.token_file, root / "compose-token.json")
 
     def test_compose_verification_reader_disables_read_fallback_wrapper(self):
         with tempfile.TemporaryDirectory() as temp:

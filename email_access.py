@@ -30,6 +30,18 @@ class EmailProviderError(Exception):
     """A user-facing Gmail setup, access, or data error."""
 
 
+def _project_file(config: dict[str, Any], root: Path, key: str, default: str) -> Path:
+    value = Path(str(config.get(key, default)))
+    if value.is_absolute():
+        raise ValueError(f"privacy.{key} must be a project-relative path.")
+    resolved = (root / value).resolve()
+    try:
+        resolved.relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError(f"privacy.{key} must stay inside the project folder.") from exc
+    return resolved
+
+
 class EmailProvider(Protocol):
     def list_recent_emails(self, limit: int) -> list[dict[str, str]]: ...
 
@@ -207,20 +219,13 @@ class GmailDraftAPIProvider:
 def create_draft_provider(
     config: dict[str, Any], *, root: Path
 ) -> GmailDraftAPIProvider:
-    def project_file(key: str, default: str) -> Path:
-        value = Path(str(config.get(key, default)))
-        if value.is_absolute():
-            raise ValueError(f"privacy.{key} must be a project-relative path.")
-        resolved = (root / value).resolve()
-        try:
-            resolved.relative_to(root.resolve())
-        except ValueError as exc:
-            raise ValueError(f"privacy.{key} must stay inside the project folder.") from exc
-        return resolved
-
     return GmailDraftAPIProvider(
-        oauth_client_file=project_file("oauth_client_file", "gmail_oauth_client.json"),
-        token_file=project_file("compose_token_file", "gmail_compose_token.json"),
+        oauth_client_file=_project_file(
+            config, root, "oauth_client_file", "gmail_oauth_client.json"
+        ),
+        token_file=_project_file(
+            config, root, "compose_token_file", "gmail_compose_token.json"
+        ),
         scopes=[
             str(scope)
             for scope in config.get("gmail_scopes", [GmailDraftAPIProvider.SEND_SCOPE])
@@ -1008,20 +1013,11 @@ def create_email_provider(
     if backend != "api":
         raise ValueError("privacy.gmail_provider must be 'api' or 'imap'.")
 
-    def project_file(key: str, default: str) -> Path:
-        value = Path(str(config.get(key, default)))
-        if value.is_absolute():
-            raise ValueError(f"privacy.{key} must be a project-relative path.")
-        resolved = (root / value).resolve()
-        try:
-            resolved.relative_to(root.resolve())
-        except ValueError as exc:
-            raise ValueError(f"privacy.{key} must stay inside the project folder.") from exc
-        return resolved
-
     primary = GmailAPIProvider(
-        oauth_client_file=project_file("oauth_client_file", "gmail_oauth_client.json"),
-        token_file=project_file("token_file", "gmail_token.json"),
+        oauth_client_file=_project_file(
+            config, root, "oauth_client_file", "gmail_oauth_client.json"
+        ),
+        token_file=_project_file(config, root, "token_file", "gmail_token.json"),
         scopes=[
             str(scope)
             for scope in config.get("gmail_scopes", [GmailAPIProvider.READ_ONLY_SCOPE])

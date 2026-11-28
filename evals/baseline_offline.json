@@ -1,0 +1,404 @@
+{
+  "flat": {
+    "surface": "flat",
+    "passed": 37,
+    "total": 38,
+    "pass_rate": 0.9737,
+    "tool_count": 94,
+    "tool_list_token_count": 6615,
+    "elapsed_seconds": 0.0167,
+    "results": [
+      {
+        "task": "open an app",
+        "tool": "open_approved_app",
+        "pass": true
+      },
+      {
+        "task": "list windows",
+        "tool": "list_windows",
+        "pass": true
+      },
+      {
+        "task": "read a file",
+        "tool": "fs_read",
+        "pass": true
+      },
+      {
+        "task": "write a file",
+        "tool": "fs_write",
+        "pass": true
+      },
+      {
+        "task": "search files",
+        "tool": "fs_search",
+        "pass": true
+      },
+      {
+        "task": "run a command",
+        "tool": "shell",
+        "pass": true
+      },
+      {
+        "task": "take a screenshot",
+        "tool": "screen_capture",
+        "pass": true
+      },
+      {
+        "task": "read screen text",
+        "tool": "screen_ocr",
+        "pass": true
+      },
+      {
+        "task": "move the mouse",
+        "tool": "mouse_move",
+        "pass": true
+      },
+      {
+        "task": "click a control",
+        "tool": "mouse_click",
+        "pass": true
+      },
+      {
+        "task": "type text",
+        "tool": "keyboard_type",
+        "pass": true
+      },
+      {
+        "task": "press a key",
+        "tool": "keyboard_hotkey",
+        "pass": true
+      },
+      {
+        "task": "open a browser",
+        "tool": "browser_open",
+        "pass": true
+      },
+      {
+        "task": "read a web page",
+        "tool": "browser_read_page",
+        "pass": true
+      },
+      {
+        "task": "fill a web form",
+        "tool": "browser_fill",
+        "pass": true
+      },
+      {
+        "task": "download a file",
+        "tool": "browser_download",
+        "pass": true
+      },
+      {
+        "task": "list email",
+        "tool": "list_recent_emails",
+        "pass": true
+      },
+      {
+        "task": "search email",
+        "tool": "search_emails",
+        "pass": true
+      },
+      {
+        "task": "read email",
+        "tool": "read_email",
+        "pass": true
+      },
+      {
+        "task": "summarize inbox",
+        "tool": "summarize_inbox",
+        "pass": true
+      },
+      {
+        "task": "create a draft",
+        "tool": "create_draft",
+        "pass": true
+      },
+      {
+        "task": "update memory",
+        "tool": "update_memory_fact",
+        "pass": true
+      },
+      {
+        "task": "add memory",
+        "tool": "add_memory_fact",
+        "pass": true
+      },
+      {
+        "task": "schedule a task",
+        "tool": "schedule_task",
+        "pass": true
+      },
+      {
+        "task": "start a background task",
+        "tool": "background_start",
+        "pass": true
+      },
+      {
+        "task": "copy a file",
+        "tool": "fs_copy",
+        "pass": true
+      },
+      {
+        "task": "append to a file",
+        "tool": "fs_append",
+        "pass": true
+      },
+      {
+        "task": "delete a file",
+        "tool": "fs_delete",
+        "pass": true
+      },
+      {
+        "task": "list processes",
+        "tool": "process_list",
+        "pass": true
+      },
+      {
+        "task": "start a process",
+        "tool": "process_start",
+        "pass": true
+      },
+      {
+        "task": "stop a process",
+        "tool": "process_kill",
+        "pass": true
+      },
+      {
+        "task": "inspect app knowledge",
+        "tool": "discover_apps",
+        "pass": true
+      },
+      {
+        "task": "save a skill",
+        "tool": "save_skill",
+        "pass": true
+      },
+      {
+        "task": "read a document",
+        "tool": "document_read",
+        "pass": true
+      },
+      {
+        "task": "send a chat reply",
+        "tool": "reply_in_chat",
+        "pass": true
+      },
+      {
+        "task": "open browser tabs",
+        "tool": "browser_tabs",
+        "pass": true
+      },
+      {
+        "task": "take a screen recording",
+        "tool": "screen_record",
+        "pass": true
+      },
+      {
+        "task": "play media",
+        "tool": "media_play",
+        "pass": false
+      }
+    ]
+  },
+  "dispatch": {
+    "surface": "dispatch",
+    "passed": 36,
+    "total": 38,
+    "pass_rate": 0.9474,
+    "tool_count": 12,
+    "tool_list_token_count": 2452,
+    "elapsed_seconds": 0.0186,
+    "results": [
+      {
+        "task": "open an app",
+        "tool": "act",
+        "pass": true
+      },
+      {
+        "task": "list windows",
+        "tool": "see",
+        "pass": true
+      },
+      {
+        "task": "read a file",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "write a file",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "search files",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "run a command",
+        "tool": "shell",
+        "pass": true
+      },
+      {
+        "task": "take a screenshot",
+        "tool": "see",
+        "pass": true
+      },
+      {
+        "task": "read screen text",
+        "tool": "see",
+        "pass": true
+      },
+      {
+        "task": "move the mouse",
+        "tool": "act",
+        "pass": true
+      },
+      {
+        "task": "click a control",
+        "tool": "act",
+        "pass": true
+      },
+      {
+        "task": "type text",
+        "tool": "act",
+        "pass": true
+      },
+      {
+        "task": "press a key",
+        "tool": "act",
+        "pass": true
+      },
+      {
+        "task": "open a browser",
+        "tool": "web",
+        "pass": true
+      },
+      {
+        "task": "read a web page",
+        "tool": "web",
+        "pass": true
+      },
+      {
+        "task": "fill a web form",
+        "tool": "web",
+        "pass": true
+      },
+      {
+        "task": "download a file",
+        "tool": "web",
+        "pass": true
+      },
+      {
+        "task": "list email",
+        "tool": "mail",
+        "pass": true
+      },
+      {
+        "task": "search email",
+        "tool": "mail",
+        "pass": true
+      },
+      {
+        "task": "read email",
+        "tool": "mail",
+        "pass": true
+      },
+      {
+        "task": "summarize inbox",
+        "tool": "mail",
+        "pass": true
+      },
+      {
+        "task": "create a draft",
+        "tool": "mail",
+        "pass": true
+      },
+      {
+        "task": "update memory",
+        "tool": "memory",
+        "pass": true
+      },
+      {
+        "task": "add memory",
+        "tool": "memory",
+        "pass": true
+      },
+      {
+        "task": "schedule a task",
+        "tool": "task",
+        "pass": true
+      },
+      {
+        "task": "start a background task",
+        "tool": "background",
+        "pass": true
+      },
+      {
+        "task": "copy a file",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "append to a file",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "delete a file",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "list processes",
+        "tool": "shell",
+        "pass": true
+      },
+      {
+        "task": "start a process",
+        "tool": "shell",
+        "pass": true
+      },
+      {
+        "task": "stop a process",
+        "tool": "shell",
+        "pass": true
+      },
+      {
+        "task": "inspect app knowledge",
+        "tool": "skills",
+        "pass": true
+      },
+      {
+        "task": "save a skill",
+        "tool": "skills",
+        "pass": true
+      },
+      {
+        "task": "read a document",
+        "tool": "files",
+        "pass": true
+      },
+      {
+        "task": "send a chat reply",
+        "tool": "chat",
+        "pass": false
+      },
+      {
+        "task": "open browser tabs",
+        "tool": "web",
+        "pass": true
+      },
+      {
+        "task": "take a screen recording",
+        "tool": "see",
+        "pass": true
+      },
+      {
+        "task": "play media",
+        "tool": "media_play",
+        "pass": false
+      }
+    ]
+  }
+}

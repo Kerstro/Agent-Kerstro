@@ -1,15 +1,23 @@
 [agent]
+tool_surface = "flat"
 name = "Kerstro"
 personality = "You are a capable, practical, warm personal AI operator. Be clear, concise, and honest about what you verified."
+
+[agent.specialist_presets]
+operator = ["eyes", "hands", "head"]
+researcher = ["web", "eyes"]
+file_manager = ["files", "office"]
+mail_reader = ["ears", "mail"]
+verifier = ["eyes", "head"]
 
 [owner_mode]
 enabled = true
 safety_mode = false
 
 [provider]
-# Choose "gemini" or "ollama".
-name = "gemini"
-model = "gemini-3.1-flash-lite"
+# Choose "gemini" or "ollama". Ollama runs locally and avoids API charges.
+name = "ollama"
+model = "llama3.2:3b"
 
 [provider.ollama]
 base_url = "http://127.0.0.1:11434"
@@ -50,10 +58,13 @@ channels = 1
 stt_model = "base.en"
 stt_device = "cpu"
 stt_compute_type = "int8"
+barge_in = true
+vad_energy_threshold = 0.02
+vad_trigger_blocks = 2
 
 [tts]
 # Choose "windows" or "elevenlabs". ElevenLabs falls back to Windows speech.
-provider = "elevenlabs"
+provider = "windows"
 elevenlabs_voice_id = "sORaZLDX8cooqyXRc4BC"
 elevenlabs_model = "eleven_flash_v2_5"
 
@@ -78,7 +89,7 @@ imap_fallback = true
 summarize_with = "gemini"
 summary_model = "gemini-2.5-flash-lite"
 vision_provider = "gemini"
-vision_model = "gemini-2.5-flash-lite"
+vision_model = "gemini-2.5-flash"
 oauth_client_file = "gmail_oauth_client.json"
 token_file = "gmail_token.json"
 compose_token_file = "gmail_compose_token.json"
@@ -92,11 +103,8 @@ allow_background_processes = true
 network_timeout_seconds = 60
 
 [browser]
-enabled = false
-cdp_url = "http://127.0.0.1:9222"
-profile_directory = "browser_profile"
-default_browser = "comet"
-executable_path = ""
+enabled = true
+default_browser = "system"
 
 [screen]
 ocr_provider = "rapidocr"
@@ -128,6 +136,9 @@ quiet_tools = [
     "background_stop",
     "delegate_specialists",
 ]
+
+[frontend]
+enabled = true
 
 [heartbeat]
 enabled = false

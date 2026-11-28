@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from speech import SpeechOutput
-from voice import VoiceController
+from kerstro.mouth.speech import SpeechOutput
+from kerstro.mouth.voice import VoiceController
 
 
 class FakeStream:
@@ -19,7 +19,7 @@ class FakeStream:
         self.closed = False
 
     def start(self):
-        self.callback(np.ones((800, 1), dtype=np.float32), 800, None, None)
+        self.callback(np.zeros((800, 1), dtype=np.float32), 800, None, None)
 
     def stop(self):
         self.stopped = True
@@ -97,7 +97,7 @@ class VoiceControllerTests(unittest.TestCase):
                 observed_audio.append(audio)
                 return "Please remember my favorite color is blue."
 
-        with patch("voice.Transcriber", FakeTranscriber):
+        with patch("kerstro.mouth.voice.Transcriber", FakeTranscriber):
             self.controller._on_press(self.key.ctrl_r)
             self.controller._on_release(self.key.ctrl_r)
             deadline = time.monotonic() + 2
@@ -128,7 +128,7 @@ class VoiceControllerTests(unittest.TestCase):
             def transcribe(self, _audio):
                 return ""
 
-        with patch("voice.Transcriber", FakeTranscriber):
+        with patch("kerstro.mouth.voice.Transcriber", FakeTranscriber):
             self.controller._transcribe_and_send(np.ones(800, dtype=np.float32))
 
         statuses = []
@@ -142,11 +142,27 @@ class VoiceControllerTests(unittest.TestCase):
         self.assertIn("Transcribing locally...", statuses)
 
     def test_push_to_talk_does_not_open_microphone_while_speaking(self):
+        self.controller.barge_in = False
         self.speech.speaking.set()
         self.controller._on_press(self.key.ctrl_r)
         self.controller._on_release(self.key.ctrl_r)
         self.assertEqual(self.fake_streams, [])
         self.assertFalse(self.controller._recording)
+
+    def test_barge_in_stops_speech_and_opens_microphone(self):
+        controller = VoiceController(
+            events=self.events,
+            agent_cancel=self.cancel,
+            speech=self.speech,
+            voice_config={"barge_in": True, "stt_model": "tiny.en"},
+        )
+        self.speech.speaking.set()
+        controller._on_press(self.key.ctrl_r)
+        self.assertTrue(controller._recording)
+        self.assertFalse(self.speech.speaking.is_set())
+        controller._on_release(self.key.ctrl_r)
+        self.assertFalse(controller._recording)
+        controller.stop()
 
     def test_f8_remains_available_when_configured(self):
         controller = VoiceController(
@@ -172,6 +188,20 @@ class VoiceControllerTests(unittest.TestCase):
         self.assertTrue(stream.stopped)
         self.assertTrue(stream.closed)
         self.assertFalse(self.controller._recording)
+        self.controller.stop()
+
+    def test_vad_interrupts_speech_and_buffers_the_user_utterance(self):
+        self.controller._speech_active.set()
+        self.speech.stop = Mock()
+        block = np.ones((800, 1), dtype=np.float32)
+
+        self.controller._capture_audio(block, 800, None, None)
+        self.controller._capture_audio(block, 800, None, None)
+
+        self.speech.stop.assert_called_once_with()
+        self.cancel.assert_called_once_with()
+        self.assertTrue(self.controller._barge_recording)
+        self.assertEqual(len(self.controller._audio_blocks), 1)
 
 
 if __name__ == "__main__":

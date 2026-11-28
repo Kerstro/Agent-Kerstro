@@ -14,9 +14,19 @@ Google AI Studio API key; Ollama provides local/offline model inference.
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+python -m pip install -r requirements-minimal.txt
 ```
+
+For a smaller install, use `requirements-minimal.txt`. Push-to-talk and local
+transcription are optional; install `requirements-voice.txt` to enable the voice
+button. Full desktop automation and document features use the complete
+`requirements.txt` dependency set.
+
+On first launch, Kerstro opens a setup window where you can choose Ollama or
+Gemini. Ollama is the default and does not require API tokens; install Ollama
+and pull a model first (`ollama pull llama3.2:3b`). The setup window can save a
+Gemini API key locally in `.env` if you choose Gemini. Speech uses the
+installed Windows voices by default, with no paid voice account.
 
 Put credentials only in `.env`; do not commit or share it. For Gemini, set
 `GOOGLE_API_KEY` to a key copied from Google AI Studio (AI Studio keys normally
@@ -29,21 +39,36 @@ Kerstro retries transient provider errors and can fall back to Ollama.
 Text chat:
 
 ```powershell
-python main.py
+.\.venv\Scripts\python.exe main.py
 ```
+
+By default, Kerstro starts in the Windows system tray. Double-click the Kerstro
+tray icon or choose **Open Kerstro** to open the chat dashboard. Closing the
+dashboard hides it to the tray; choose **Quit Kerstro** from the tray menu to
+exit. Responses and status stream into the dashboard; use **Interrupt** to
+cancel the active turn. Disable it with `frontend.enabled = false` in
+`config.toml`. The frontend is a separate PySide6 process and communicates
+through a local JSON-lines pipe, so it does not launch files through Windows
+file associations.
+If the frontend reports that `PySide6` is missing, launch Kerstro with the
+project interpreter shown above. When the current interpreter lacks PySide6
+but the project `.venv` has it installed, the frontend automatically uses that
+virtual environment.
 
 Voice chat:
 
 ```powershell
-python voice_main.py
+.\.venv\Scripts\python.exe voice_main.py
 ```
 
-Hold **right Ctrl** to record and release to transcribe. Local
+Enable voice mode from the tray menu or dashboard, then hold **right Ctrl** to record and release to transcribe. Local
 faster-whisper downloads its configured model on first use. Windows voices
 (`pyttsx3`) are the free default; ElevenLabs is optional and needs
 `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. Voice mode
-requires a microphone and speakers. The Pause key and `/stop` interrupt
-current work. `/pause` also pauses proactive heartbeat activity.
+requires a microphone and speakers. Speaking while Kerstro is talking
+interrupts playback and captures the new utterance; the **Esc** key and
+`/stop` also interrupt current work. `/pause` pauses proactive heartbeat
+activity.
 
 ## Owner mode and instruction boundary
 
@@ -69,7 +94,8 @@ and all local credential files private.
   persisted task notes, provider retry/fallback, and no-progress detection.
 - **Windows/system:** filesystem read/write/append/copy/move/delete/search,
   archive and hash tools; PowerShell and cmd; Python; process management;
-  pip/winget; system information; HTTP/download; clipboard.
+  pip/winget; system information; HTTP/download; clipboard; subprocess Python
+  macros with workspace-safe `kerstro.macro` helpers.
 - **Screen and desktop:** app/window discovery and UI Automation, mouse and
   keyboard controls, full screen/monitor/region/window capture, local OCR,
   vision-guided marked clicks, template matching, screen-change verification,
@@ -81,11 +107,11 @@ and all local credential files private.
   executable or URI, app exploration that captures the active window and maps
   UI Automation controls/access keys into editable playbooks, and reusable
   skills.
-- **Browser:** Playwright browser attach/launch, tabs, DOM read, fill/click,
-  downloads and screenshots; free DuckDuckGo HTML search and direct page fetch.
-  Comet is the default browser target. Browser automation can attach to a
-  browser already running with remote debugging enabled or launch a local
-  browser profile.
+- **Browser:** opens URLs through the operating system in the user's normal
+  browser; focuses existing browser windows and uses keyboard shortcuts,
+  clipboard, UI Automation, OCR, and vision for visible page interaction.
+  Downloads, screenshots, DuckDuckGo HTML search, and direct page fetch are
+  also available. Kerstro does not launch a debug browser or use CDP.
 - **Documents and media:** PDF, text, DOCX, XLSX and PPTX read/write and text
   conversion; Office COM when installed; volume, brightness, notifications,
   and optional screen recording.
@@ -97,9 +123,9 @@ and all local credential files private.
   durable memory, `/status`, `/skills`, `/stop`, and `/pause`.
 
 Some capabilities depend on the installed Windows app, signed-in account,
-OAuth permission, browser debugging/profile availability, or optional package.
+OAuth permission, a normal browser window, or an optional package.
 Kerstro cannot elevate itself to control elevated windows; use
-`kerstro_admin.bat` only if one is present and you understand the privilege
+`scripts/kerstro_admin.bat` only if one is present and you understand the privilege
 implications.
 
 ## Configuration and local state
@@ -111,7 +137,7 @@ use `/overlay on`, `/overlay off`, and `/overlay test` in chat. The overlay
 requires the free, LGPL-licensed PySide6 package listed in
 `requirements.txt`; if unavailable, desktop tasks continue without the glow.
 Set Gmail OAuth file names and OAuth scopes in `[privacy]`; Gmail API client
-JSON, tokens, browser profiles, memory, task state, playbooks, skills,
+JSON, tokens, memory, task state, playbooks, skills,
 downloads, and logs are local and ignored by Git. Gmail API OAuth requires a
 Google Cloud Desktop OAuth client with the Gmail API enabled. The optional
 IMAP provider requires `GMAIL_IMAP_EMAIL` and `GMAIL_IMAP_APP_PASSWORD`.
@@ -127,20 +153,9 @@ presence behavior, task intervals, progress notices, and provider retries are
 configurable. Next-due and background-task state survives restarts. Pause
 stops proactive heartbeat activity and active background assistant tasks.
 
-## Install optional browser support
-
-The Python Playwright package is in `requirements.txt`. If there is no
-supported browser already available by CDP, install a Playwright Chromium
-runtime with:
-
-```powershell
-python -m playwright install chromium
-```
-
-For Comet profile access, launch Comet with a remote-debugging port and set
-`[browser].cdp_url` accordingly, or let Kerstro use its separate configured
-profile. Do not point the automated browser at a profile that is concurrently
-in use by a regular browser process.
+Browser controls use the operating system's default browser and standard
+window/input APIs. Keep a normal browser window open for UIA/OCR-based
+interaction; no custom browser profile or debugging mode is needed.
 
 ## Offline validation
 
@@ -169,6 +184,14 @@ On Windows, run the live capability checklist:
 python scripts/live_smoke_test.py
 ```
 
+### Stop and app reuse
+
+- Press **Esc** to stop the active turn, desktop automation, speech, planning
+  task, and managed background processes.
+- Kerstro reuses an already-open matching application window by default.
+- Browser URL launches use the normal system browser; page actions target its
+  visible window through UI Automation, OCR, and keyboard input.
+
 The smoke test prints PASS/FAIL for local capabilities and skips optional
 Office checks when Office is unavailable. It may leave Notepad, Calculator,
 and File Explorer open for inspection. It interacts with the local desktop,
@@ -176,3 +199,54 @@ so review its actions before running. Live Gemini/Ollama, OAuth,
 microphone/speakers, desktop UI Automation, browser sign-in, Office, vision,
 OCR, and chat providers require local setup and are not proven by mocked unit
 tests.
+# Tool surfaces and offline checks
+
+Kerstro exposes the original flat tool surface by default. To use grouped
+dispatchers instead, set `tool_surface = "dispatch"` under `[agent]` in
+`config.toml`. Dispatchers are `see`, `act`, `web`, `files`, `shell`, `system`,
+`mail`, `chat`, `office`, `memory`, `skills`, `task`, and `background`; legacy
+tool names remain accepted for compatibility.
+
+The registered-tool inventory is in [docs/tool_map.json](docs/tool_map.json), with a
+human-readable view in [docs/tool_map.md](docs/tool_map.md). Run the offline
+capability evaluation with:
+
+```powershell
+.\.venv\Scripts\python.exe evals\run_evals.py
+```
+
+This check uses no network or credentials.
+
+## Performance diagnostics and benchmarks
+
+Timing telemetry is disabled by default. To enable it, add this section to
+`config.toml`:
+
+```toml
+[performance]
+enabled = true
+```
+
+When enabled, stage durations and safe counters are appended to the configured
+action log. Prompts, tool arguments, tool results, secrets, and recognized screen
+text are not recorded. Remove the section or set `enabled = false` to disable
+timing records.
+
+Run the isolated, fake-provider benchmark from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe bench\run_bench.py --mode offline --runs 3 --latency-seconds 0.1 --output bench\after.json
+```
+
+It uses temporary files and generated local fixtures; no desktop apps, network,
+or provider credentials are needed. Compare each scenario's `pass_rate` with
+`bench\baseline.json`; a lower pass rate is a regression. Token counts are
+character-based estimates, not provider-reported usage.
+
+Live provider measurements make real model requests and require local
+credentials/service setup:
+
+```powershell
+.\.venv\Scripts\python.exe bench\run_bench.py --mode live --model gemini --runs 3
+.\.venv\Scripts\python.exe bench\run_bench.py --mode live --model ollama --runs 3
+```

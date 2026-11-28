@@ -1,0 +1,104 @@
+"""First-launch setup for provider and voice preferences."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+
+def run_setup(root: Path) -> bool:
+    """Show a first-run dialog, save choices, and return whether to continue."""
+    try:
+        from PySide6.QtWidgets import (
+            QApplication,
+            QComboBox,
+            QDialog,
+            QFormLayout,
+            QLabel,
+            QLineEdit,
+            QPushButton,
+            QVBoxLayout,
+        )
+    except ImportError:
+        print("Install dependencies with: python -m pip install -r requirements.txt")
+        return False
+
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    dialog = QDialog()
+    dialog.setWindowTitle("Welcome to Kerstro")
+    dialog.setMinimumWidth(500)
+    dialog.setStyleSheet("""
+        QDialog { background: #101722; color: #e7edf5; }
+        QLabel { color: #c7d2df; font-size: 13px; }
+        QLineEdit, QComboBox {
+            background: #192433; border: 1px solid #34475d; border-radius: 7px;
+            padding: 9px; color: #f3f6fa; min-height: 20px;
+        }
+        QPushButton {
+            background: #67d5c2; color: #10201f; border: 0; border-radius: 8px;
+            padding: 11px 18px; font-weight: 700;
+        }
+        QPushButton:hover { background: #8ce5d5; }
+    """)
+    layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(28, 25, 28, 25)
+    layout.setSpacing(17)
+    title = QLabel("Set up Kerstro")
+    title.setStyleSheet("font-size: 24px; font-weight: 700; color: #f4f7fa")
+    layout.addWidget(title)
+    intro = QLabel(
+        "Choose an AI provider to get started. You can change these settings later."
+    )
+    intro.setWordWrap(True)
+    layout.addWidget(intro)
+    form = QFormLayout()
+    provider = QComboBox()
+    provider.addItem("Ollama (local, free)", "ollama")
+    provider.addItem("Gemini (Google AI Studio)", "gemini")
+    model = QLineEdit("llama3.2:3b")
+    provider.currentIndexChanged.connect(
+        lambda index: model.setText(
+            "llama3.2:3b" if provider.itemData(index) == "ollama" else "gemini-2.5-flash"
+        )
+        if model.text().strip() in {"llama3.2:3b", "gemini-2.5-flash"}
+        else None
+    )
+    key = QLineEdit()
+    key.setEchoMode(QLineEdit.EchoMode.Password)
+    key.setPlaceholderText("Optional; only needed for Gemini")
+    form.addRow("AI provider", provider)
+    form.addRow("Model", model)
+    form.addRow("Gemini API key", key)
+    layout.addLayout(form)
+    note = QLabel(
+        "Windows voices are included at no cost. For local AI, install Ollama and "
+        "download the selected model before starting."
+    )
+    note.setWordWrap(True)
+    note.setStyleSheet("color: #93a5b9; font-size: 12px")
+    layout.addWidget(note)
+    save = QPushButton("Continue to Kerstro")
+    save.clicked.connect(dialog.accept)
+    layout.addWidget(save)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return False
+
+    selected = str(provider.currentData())
+    model_name = model.text().strip() or (
+        "llama3.2:3b" if selected == "ollama" else "gemini-2.5-flash"
+    )
+    config_path = root / "config.toml"
+    config = config_path.read_text(encoding="utf-8")
+    config = re.sub(r'(?m)^name = "(?:gemini|ollama)"$', f'name = "{selected}"', config, count=1)
+    config = re.sub(r'(?m)^model = "[^"]*"$', f'model = "{model_name}"', config, count=1)
+    config = re.sub(r'(?m)^provider = "(?:windows|elevenlabs)"$', 'provider = "windows"', config, count=1)
+    config_path.write_text(config, encoding="utf-8")
+    if key.text().strip():
+        env_path = root / ".env"
+        lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+        lines = [line for line in lines if not line.startswith("GOOGLE_API_KEY=")]
+        lines.append("GOOGLE_API_KEY=" + key.text().strip())
+        env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / ".kerstro-setup-complete").touch()
+    return True

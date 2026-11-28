@@ -16,12 +16,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from browser_tools import BrowserTools  # noqa: E402
-from contracts import ToolCall  # noqa: E402
-from document_tools import DocumentTools  # noqa: E402
-from screen_tools import ScreenTools  # noqa: E402
-from system_tools import SystemTools  # noqa: E402
-from vision import VisionTarget  # noqa: E402
+from kerstro.hands.browser_tools import BrowserTools  # noqa: E402
+from kerstro.brain.contracts import ToolCall  # noqa: E402
+from kerstro.hands.document_tools import DocumentTools  # noqa: E402
+from kerstro.eyes.screen_tools import ScreenTools  # noqa: E402
+from kerstro.hands.system_tools import SystemTools  # noqa: E402
+from kerstro.eyes.vision import VisionTarget  # noqa: E402
 
 
 results: list[tuple[str, str, str]] = []
@@ -37,8 +37,8 @@ def run_check(name: str, check: Callable[[], str]) -> None:
 
 
 def launch_app(app: str) -> str:
-    from rails import ApprovalBroker
-    from tools import ToolRegistry
+    from kerstro.skin.rails import ApprovalBroker
+    from kerstro.hands.tool_registry import ToolRegistry
 
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -114,9 +114,9 @@ def vision_check() -> str:
             "RGB", (10, 10), "white" if state["clicked"] else "black"
         ),
     )
-    with patch("screen_tools._numbered_ocr_overlay", return_value=(None, [])), patch(
-        "screen_tools._virtual_origin", return_value=(0, 0)
-    ), patch("screen_tools.time.sleep"):
+    with patch("kerstro.eyes.screen_tools._numbered_ocr_overlay", return_value=(None, [])), patch(
+        "kerstro.eyes.screen_tools._virtual_origin", return_value=(0, 0)
+    ), patch("kerstro.eyes.screen_tools.time.sleep"):
         result = screen.vision_click({"target": "the smoke target"})
     if "screen changed" not in result:
         raise RuntimeError(result)
@@ -137,27 +137,42 @@ class _SmokePageHandler(BaseHTTPRequestHandler):
 
 
 def browser_check() -> str:
+    from kerstro.hands.automation import DesktopAutomation
+    from kerstro.skin.rails import ApprovalBroker
+
     server = ThreadingHTTPServer(("127.0.0.1", 0), _SmokePageHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    browser = BrowserTools(
-        cdp_url="http://127.0.0.1:9222",
-        profile_directory=ROOT / "browser_profile",
-        default_browser="comet",
-    )
-    try:
-        url = f"http://127.0.0.1:{server.server_port}/"
-        browser.browser_open({"url": url})
-        text = browser.browser_read_page({})
-        if "Kerstro browser smoke check" not in text:
-            raise RuntimeError("Browser DOM text did not match the local test page.")
-        return "Comet-compatible browser opened and read a local test page."
-    finally:
-        server.shutdown()
-        if browser._context is not None:
-            browser._context.close()
-        if browser._playwright is not None:
-            browser._playwright.stop()
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        action_log = root / "actions.jsonl"
+        automation = DesktopAutomation(
+            approval_broker=ApprovalBroker(
+                timeout_seconds=1,
+                notify=lambda _kind, _request: None,
+                action_log=action_log,
+            ),
+            action_log=action_log,
+        )
+        screen = ScreenTools(downloads=root / "downloads", automation=automation)
+        system = SystemTools(action_log=action_log)
+        browser = BrowserTools(
+            automation=automation,
+            screen_tools=screen,
+            system_tools=system,
+        )
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            browser.browser_open({"url": url})
+            import time
+
+            time.sleep(2)
+            text = browser.browser_read_page({})
+            if "Kerstro browser smoke check" not in text:
+                raise RuntimeError("Browser visible text did not match the local test page.")
+            return "The system browser opened and copied visible text from a local page."
+        finally:
+            server.shutdown()
 
 
 def office_check() -> str:

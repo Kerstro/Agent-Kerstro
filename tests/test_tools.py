@@ -4,9 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from contracts import ToolCall
-from rails import ApprovalBroker
-from tools import ToolRegistry
+from kerstro.brain.contracts import ToolCall
+from kerstro.skin.rails import ApprovalBroker
+from kerstro.hands.tool_registry import ToolRegistry
 
 
 class ToolTests(unittest.TestCase):
@@ -83,7 +83,7 @@ class ToolTests(unittest.TestCase):
                     "ProgramData": str(self.root / "program-data"),
                 },
             ),
-            patch("tools.subprocess.Popen") as popen,
+            patch("kerstro.hands.tool_registry.subprocess.Popen") as popen,
         ):
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "claude"})
@@ -104,8 +104,8 @@ class ToolTests(unittest.TestCase):
                     "ProgramData": str(self.root / "missing-program-data"),
                 },
             ),
-            patch("tools.shutil.which", return_value=None),
-            patch("tools.os.startfile") as startfile,
+            patch("kerstro.hands.tool_registry.shutil.which", return_value=None),
+            patch("kerstro.hands.tool_registry.os.startfile") as startfile,
         ):
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "claude"})
@@ -116,39 +116,21 @@ class ToolTests(unittest.TestCase):
             r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude"
         )
 
-    def test_browser_opens_comet_not_the_system_default(self):
-        local_appdata = self.root / "local-appdata"
-        comet = local_appdata / "Perplexity" / "Comet" / "Application" / "comet.exe"
-        comet.parent.mkdir(parents=True)
-        comet.touch()
-        with (
-            patch.dict(os.environ, {"LOCALAPPDATA": str(local_appdata)}),
-            patch("tools.subprocess.Popen") as popen,
-        ):
+    def test_browser_does_not_launch_a_new_comet_instance(self):
+        with patch("kerstro.hands.tool_registry.subprocess.Popen") as popen:
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "browser"})
             )
+        self.assertIn("Browser tools are not enabled", result)
+        popen.assert_not_called()
 
-        self.assertIn("Opened Comet.", result)
-        popen.assert_called_once_with([str(comet)], shell=False)
-
-    def test_web_app_opens_url_in_comet(self):
-        local_appdata = self.root / "local-appdata"
-        comet = local_appdata / "Perplexity" / "Comet" / "Application" / "comet.exe"
-        comet.parent.mkdir(parents=True)
-        comet.touch()
-        with (
-            patch.dict(os.environ, {"LOCALAPPDATA": str(local_appdata)}),
-            patch("tools.subprocess.Popen") as popen,
-        ):
+    def test_web_app_requires_an_attached_browser(self):
+        with patch("kerstro.hands.tool_registry.subprocess.Popen") as popen:
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "google_ai_studio"})
             )
-
-        self.assertIn("Google AI Studio", result)
-        popen.assert_called_once_with(
-            [str(comet), "https://aistudio.google.com/"], shell=False
-        )
+        self.assertIn("Browser tools are not enabled", result)
+        popen.assert_not_called()
 
     def test_app_launcher_accepts_dynamic_app_names(self):
         open_tool = next(
@@ -170,9 +152,9 @@ class ToolTests(unittest.TestCase):
                     "ProgramData": str(self.root / "missing-program-data"),
                 },
             ),
-            patch("tools.shutil.which", return_value=None),
-            patch("tools.os.startfile", side_effect=OSError("Not registered")),
-            patch("tools.subprocess.Popen") as popen,
+            patch("kerstro.hands.tool_registry.shutil.which", return_value=None),
+            patch("kerstro.hands.tool_registry.os.startfile", side_effect=OSError("Not registered")),
+            patch("kerstro.hands.tool_registry.subprocess.Popen") as popen,
         ):
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "claude"})
@@ -180,6 +162,17 @@ class ToolTests(unittest.TestCase):
 
         self.assertIn("Claude Desktop was not found", result)
         popen.assert_not_called()
+
+    def test_dynamic_target_does_not_open_source_files_through_associations(self):
+        source = self.workspace / "script.py"
+        source.write_text("print('hello')", encoding="utf-8")
+        with patch("kerstro.hands.tool_registry.os.startfile") as startfile:
+            result = self.tools.execute(
+                ToolCall("open_approved_app", {"app": str(source)})
+            )
+
+        self.assertIn("Refusing to open source or log file", result)
+        startfile.assert_not_called()
 
     def test_csv_summary_is_written_as_new_report_inside_workspace(self):
         (self.workspace / "sales.csv").write_text(

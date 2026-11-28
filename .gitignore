@@ -12,7 +12,6 @@ venv/
 workspace/*
 !workspace/.gitkeep
 memory.txt
-action_log.jsonl
 .trillion-heartbeat.json
 .trillion-task-state.json
 .kerstro-*
@@ -27,3 +26,6 @@ skills/
 downloads/
 playwright-report/
 test-results/
+build/
+dist/
+*.spec-work/

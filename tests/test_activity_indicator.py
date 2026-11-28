@@ -4,12 +4,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from activity_indicator import ActivityIndicator
-from agent import Agent, TurnCancelled
-from automation import DesktopAutomation
-from contracts import ToolCall
-from kerstro_overlay import OverlayWatchdog
-from rails import ApprovalBroker
+from kerstro.skin.activity_indicator import ActivityIndicator
+from kerstro.brain.agent import Agent, TurnCancelled
+from kerstro.hands.automation import DesktopAutomation
+from kerstro.brain.contracts import ToolCall
+from kerstro.skin.kerstro_overlay import OverlayWatchdog
+from kerstro.skin.rails import ApprovalBroker
 
 
 class FakeStdin:
@@ -195,9 +195,11 @@ class ActivityIndicatorTests(unittest.TestCase):
             def end(self):
                 states.append("OFF")
 
-        provider = lambda *_args, **_kwargs: iter(
-            [ToolCall("think", {}), "Done."]
-        )
+        provider_calls = [0]
+
+        def provider(*_args, **_kwargs):
+            provider_calls[0] += 1
+            return iter([ToolCall("think", {})] if provider_calls[0] == 1 else ["Done."])
         agent = Agent(
             name="Kerstro",
             personality="Helpful.",
@@ -263,6 +265,7 @@ class ActivityIndicatorTests(unittest.TestCase):
             automation = DesktopAutomation(
                 approval_broker=ApprovalBroker(
                     timeout_seconds=1,
+                    notify=lambda *_args: None,
                     action_log=Path(folder) / "actions.jsonl",
                 ),
                 action_log=Path(folder) / "actions.jsonl",
@@ -273,3 +276,5 @@ class ActivityIndicatorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+

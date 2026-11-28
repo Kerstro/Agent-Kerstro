@@ -11,54 +11,14 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from app_knowledge import AppKnowledge
-from browser_tools import BrowserTools
-from contracts import ToolCall
-from document_tools import DocumentTools
-from planning_tools import PlanningTools
-from screen_tools import ScreenTools
-from system_tools import SystemTools
-from vision import VisionTarget
-
-
-class FakeLocator:
-    def __init__(self, page):
-        self.page = page
-
-    def fill(self, text, **_kwargs):
-        self.page.value = text
-
-    def input_value(self, **_kwargs):
-        return self.page.value
-
-    def inner_text(self, **_kwargs):
-        return "Visible page text"
-
-    def click(self, **_kwargs):
-        self.page.clicked = True
-
-    def wait_for(self, **_kwargs):
-        return None
-
-
-class FakePage:
-    def __init__(self):
-        self.url = "about:blank"
-        self.value = ""
-        self.clicked = False
-        self.context = SimpleNamespace(pages=[self])
-
-    def goto(self, url, **_kwargs):
-        self.url = url
-
-    def title(self):
-        return "Test page"
-
-    def locator(self, _selector):
-        return FakeLocator(self)
-
-    def wait_for_load_state(self, *_args, **_kwargs):
-        return None
+from kerstro.brain.app_knowledge import AppKnowledge
+from kerstro.hands.browser_tools import BrowserTools
+from kerstro.brain.contracts import ToolCall
+from kerstro.hands.document_tools import DocumentTools
+from kerstro.legs.planning_tools import PlanningTools
+from kerstro.eyes.screen_tools import ScreenTools
+from kerstro.hands.system_tools import SystemToolError, SystemTools
+from kerstro.eyes.vision import VisionTarget
 
 
 class FakeMouse:
@@ -128,18 +88,118 @@ class KerstroCapabilityTests(unittest.TestCase):
         tools.fs_delete({"path": str(moved)})
         self.assertFalse(moved.exists())
 
-    def test_browser_fill_and_navigation_use_fake_page(self):
-        page = FakePage()
+    def test_batch_python_macro_uses_workspace_helpers_in_child_process(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        (workspace / "old-name.txt").write_text("macro payload", encoding="utf-8")
+        tools = SystemTools(
+            action_log=self.root / "actions.jsonl",
+            workspace=workspace,
+        )
+
+        result = tools.run_python(
+            {
+                "code": (
+                    "from kerstro.macro import files, read_text, rename_file\n"
+                    "source = files('*.txt')[0]\n"
+                    "rename_file(source, 'new-name.txt')\n"
+                    "print(read_text('new-name.txt'))\n"
+                ),
+                "timeout": 10,
+            }
+        )
+
+        self.assertIn("macro payload", result)
+        self.assertFalse((workspace / "old-name.txt").exists())
+        self.assertEqual(
+            (workspace / "new-name.txt").read_text(encoding="utf-8"),
+            "macro payload",
+        )
+
+    def test_fs_open_rejects_source_and_log_files(self):
+        tools = SystemTools(action_log=self.root / "actions.jsonl")
+        source = self.root / "script.py"
+        source.write_text("print('hello')", encoding="utf-8")
+
+        with self.assertRaisesRegex(
+            SystemToolError, "Refusing to open source or log file"
+        ):
+            tools.fs_open({"path": str(source)})
+
+    def test_browser_uses_system_url_launch_and_standard_keyboard_controls(self):
+        class FakeWindow:
+            title = "Example page - Google Chrome"
+
+            def window_text(self):
+                return self.title
+
+            def set_focus(self):
+                return None
+
+            def is_active(self):
+                return True
+
+        class FakeAutomation:
+            def __init__(self):
+                self.window = FakeWindow()
+
+            def _windows(self):
+                return [self.window]
+
+            def _controls(self, _window, **_kwargs):
+                return []
+
+            def refresh_windows(self):
+                return None
+
+        class FakeScreen:
+            def __init__(self, clipboard):
+                self.clipboard = clipboard
+                self.field = ""
+                self.focused_field = False
+                self.clicked = []
+
+            def smart_click(self, args):
+                self.clicked.append(args)
+                self.focused_field = True
+                return f"Clicked {args['target']}."
+
+            def keyboard_hotkey(self, args):
+                if args["keys"] == ["ctrl", "c"]:
+                    self.clipboard["value"] = (
+                        self.field if self.focused_field else "Visible page text"
+                    )
+
+            def keyboard_type(self, args):
+                self.field = args["text"]
+
+        class FakeSystem:
+            def __init__(self, clipboard):
+                self.clipboard = clipboard
+
+            def clipboard_read(self, _args):
+                return self.clipboard["value"]
+
+            def clipboard_write(self, args):
+                self.clipboard["value"] = args["text"]
+
+        clipboard = {"value": "preserve this"}
+        screen = FakeScreen(clipboard)
+        opened = []
         browser = BrowserTools(
-            profile_directory=self.root / "browser-profile",
-            page_factory=lambda: page,
+            automation=FakeAutomation(),
+            screen_tools=screen,
+            system_tools=FakeSystem(clipboard),
+            url_launcher=lambda url: opened.append(url) or True,
         )
         self.assertIn("Opened https://example.test", browser.browser_open({"url": "https://example.test"}))
-        self.assertIn("Filled and verified", browser.browser_fill({"selector": "#query", "text": "Kerstro"}))
-        self.assertEqual(page.value, "Kerstro")
-        self.assertEqual(browser.browser_read_page({}), "Visible page text")
-        self.assertIn("Clicked selector", browser.browser_click({"selector": "button"}))
-        self.assertTrue(page.clicked)
+        self.assertEqual(opened, ["https://example.test"])
+        self.assertIn("Visible page text", browser.browser_read_page({}))
+        self.assertEqual(clipboard["value"], "preserve this")
+        self.assertIn("Filled and verified", browser.browser_fill({"target": "Search box", "text": "Kerstro"}))
+        self.assertEqual(screen.field, "Kerstro")
+        self.assertIn("Clicked", browser.browser_click({"target": "Submit button"}))
+        self.assertEqual(screen.clicked[-1]["target"], "Submit button")
 
     def test_app_skills_are_persisted_as_reference_data(self):
         automation = Mock()
@@ -221,9 +281,9 @@ class KerstroCapabilityTests(unittest.TestCase):
         )
         screen.keyboard_type({"text": "hi"})
         self.assertIn("Typed 2 characters", screen.keyboard_type({"text": "hi"}))
-        with patch("screen_tools._numbered_ocr_overlay", return_value=(None, [])), patch(
-            "screen_tools._virtual_origin", return_value=(0, 0)
-        ), patch("screen_tools.time.sleep"):
+        with patch("kerstro.eyes.screen_tools._numbered_ocr_overlay", return_value=(None, [])), patch(
+            "kerstro.eyes.screen_tools._virtual_origin", return_value=(0, 0)
+        ), patch("kerstro.eyes.screen_tools.time.sleep"):
             result = screen.vision_click({"target": "the test target"})
         self.assertIn("screen changed", result)
         self.assertTrue(any(call[0] == "click" for call in mouse.calls))
@@ -252,10 +312,10 @@ class KerstroCapabilityTests(unittest.TestCase):
         )
         labels = [(0, 0, 4, 4, "Cancel"), (10, 10, 18, 18, "Save")]
         with patch(
-            "screen_tools._numbered_ocr_overlay",
+            "kerstro.eyes.screen_tools._numbered_ocr_overlay",
             return_value=(Image.new("RGB", (20, 20)), labels),
-        ), patch("screen_tools._virtual_origin", return_value=(0, 0)), patch(
-            "screen_tools.time.sleep"
+        ), patch("kerstro.eyes.screen_tools._virtual_origin", return_value=(0, 0)), patch(
+            "kerstro.eyes.screen_tools.time.sleep"
         ):
             result = screen.vision_click({"target": "Save"})
         self.assertIn("numbered target [2]", result)
@@ -317,7 +377,7 @@ class KerstroCapabilityTests(unittest.TestCase):
         self.assertTrue(received_cancel[0].is_set())
 
     def test_runtime_registers_all_optional_tool_adapters_in_owner_mode(self):
-        import runtime
+        import kerstro.runtime as runtime
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

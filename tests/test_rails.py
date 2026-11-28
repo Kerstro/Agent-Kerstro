@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rails import ApprovalBroker, contains_embedded_instructions
+from kerstro.skin.rails import ApprovalBroker, contains_embedded_instructions
 
 
 class RailsTests(unittest.TestCase):

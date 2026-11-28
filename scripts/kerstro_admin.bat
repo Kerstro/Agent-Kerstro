@@ -1,7 +1,7 @@
 @echo off
 setlocal
-set "KERSTRO_PYTHON=%~dp0.venv\Scripts\python.exe"
-set "KERSTRO_ROOT=%~dp0"
+for %%I in ("%~dp0..") do set "KERSTRO_ROOT=%%~fI"
+set "KERSTRO_PYTHON=%KERSTRO_ROOT%\.venv\Scripts\python.exe"
 if not exist "%KERSTRO_PYTHON%" (
   echo Kerstro virtual environment not found. Create .venv and install requirements.txt first.
   exit /b 1

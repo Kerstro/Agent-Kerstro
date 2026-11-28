@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agent import Agent
+from kerstro.brain.agent import Agent
 from bench.run_bench import run_benchmark
-from contracts import ToolCall
-from performance import PerformanceTrace, timed_span
+from kerstro.brain.contracts import ToolCall
+from kerstro.performance import PerformanceTrace, timed_span
 
 
 class PerformanceTraceTests(unittest.TestCase):

@@ -9,7 +9,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from providers import ProviderError, _google_api_key
+from kerstro.brain.providers import ProviderError, _google_api_key
 
 
 class VisionProviderError(Exception):
@@ -106,22 +106,34 @@ class GeminiVisionProvider:
             from google.genai import types
 
             client = genai.Client(api_key=api_key)
-            response = client.models.generate_content(
-                model=self.model,
-                contents=[
-                    types.Part.from_text(
-                        text=_target_prompt(prompt, width, height)
-                    ),
-                    types.Part.from_bytes(data=screenshot, mime_type="image/png"),
-                ],
-                config=types.GenerateContentConfig(
-                    temperature=0,
-                    response_mime_type="application/json",
-                ),
+            parts = [
+                types.Part.from_text(text=_target_prompt(prompt, width, height)),
+                types.Part.from_bytes(data=screenshot, mime_type="image/png"),
+            ]
+            contents = types.Content(role="user", parts=parts)
+            generation_config = types.GenerateContentConfig(
+                temperature=0,
+                response_mime_type="application/json",
             )
-            return _parse_target(
-                str(response.text or ""), width=width, height=height
-            )
+            try:
+                response = client.models.generate_content(
+                    model=self.model,
+                    contents=contents,
+                    config=generation_config,
+                )
+            except Exception as exc:
+                message = str(exc).casefold()
+                if not any(
+                    marker in message
+                    for marker in ("model", "not found", "unsupported", "vision")
+                ):
+                    raise
+                response = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=contents,
+                    config=generation_config,
+                )
+            return _parse_target(str(response.text or ""), width=width, height=height)
         except VisionProviderError:
             raise
         except Exception as exc:
@@ -170,7 +182,9 @@ class OllamaVisionProvider:
 
 def create_vision_provider(config: dict[str, Any], *, ollama_base_url: str) -> VisionProvider:
     name = str(config.get("vision_provider", "gemini")).casefold()
-    model = str(config.get("vision_model", "gemini-2.5-flash-lite"))
+    model = str(config.get("vision_model", "gemini-2.5-flash")).strip()
+    if not model:
+        model = "gemini-2.5-flash"
     if name == "gemini":
         return GeminiVisionProvider(model=model)
     if name == "ollama":

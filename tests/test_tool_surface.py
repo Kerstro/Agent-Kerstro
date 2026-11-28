@@ -5,9 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import runtime
-from contracts import ToolCall
-from tools import ToolRegistry
+import kerstro.runtime as runtime
+from kerstro.brain.contracts import ToolCall
+from kerstro.hands.tool_registry import ToolRegistry
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +18,7 @@ class ToolSurfaceTests(unittest.TestCase):
         registered = {spec.name for spec in runtime.Runtime(enable_voice=False).agent.tools.specs}
         mapped = {
             item["name"]
-            for item in json.loads((ROOT / "tool_map.json").read_text(encoding="utf-8"))["tools"]
+            for item in json.loads((ROOT / "docs" / "tool_map.json").read_text(encoding="utf-8"))["tools"]
         }
         self.assertEqual(registered, mapped)
 

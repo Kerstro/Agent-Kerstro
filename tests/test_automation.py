@@ -4,11 +4,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from automation import AutomationError, DesktopAutomation
-from contracts import ToolCall
-from rails import ApprovalBroker
-from tools import ToolRegistry
-from vision import VisionTarget
+from kerstro.hands.automation import AutomationError, DesktopAutomation
+from kerstro.brain.contracts import ToolCall
+from kerstro.skin.rails import ApprovalBroker
+from kerstro.hands.tool_registry import ToolRegistry
+from kerstro.eyes.vision import VisionTarget
 
 
 class FakeControl:
@@ -38,9 +38,11 @@ class FakeControl:
 
 
 class FakeWindow:
-    def __init__(self, title, controls=()):
+    def __init__(self, title, controls=(), deep_controls=()):
         self.title = title
         self.controls = list(controls)
+        self.deep_controls = list(deep_controls)
+        self.descendant_depths = []
         self.active = False
         self.keys = []
         self.scrolls = []
@@ -49,8 +51,9 @@ class FakeWindow:
     def window_text(self):
         return self.title
 
-    def descendants(self):
-        return self.controls
+    def descendants(self, depth=None):
+        self.descendant_depths.append(depth)
+        return self.controls + (self.deep_controls if depth is None else [])
 
     def set_focus(self):
         self.active = True
@@ -192,6 +195,60 @@ class DesktopAutomationTests(unittest.TestCase):
             }
         )
         self.assertIn("3. Scrolled", result)
+
+    def test_control_lookup_escalates_only_after_bounded_miss(self):
+        deep_control = FakeControl("Deep button", "deep", "Button")
+        window = FakeWindow("Notepad", deep_controls=[deep_control])
+        automation = DesktopAutomation(
+            approval_broker=self.automation.approval_broker,
+            action_log=self.log,
+            backend=FakeDesktop([window]),
+        )
+
+        self.assertIs(
+            automation._control(window, control_name="Deep button"),
+            deep_control,
+        )
+        self.assertEqual(window.descendant_depths, [2, None])
+
+    def test_accessibility_controls_are_cached_per_turn(self):
+        window = self.window
+        self.automation._controls(window)
+        self.automation._controls(window)
+        self.assertEqual(window.descendant_depths, [2])
+
+        self.automation.begin_turn()
+        self.automation._controls(window)
+        self.assertEqual(window.descendant_depths, [2, 2])
+
+    def test_smart_click_uses_one_bounded_uia_match_before_screen_fallback(self):
+        screen_fallback = Mock()
+
+        result = self.automation.smart_click(
+            "Text editor",
+            window="Notepad",
+            screen_tools=screen_fallback,
+        )
+
+        self.assertIn("Tier 1", result)
+        self.assertTrue(self.window.controls[0].clicked)
+        screen_fallback._smart_click_fallback.assert_not_called()
+
+    def test_click_control_uses_screen_cascade_after_uia_miss(self):
+        screen_fallback = Mock()
+        screen_fallback._smart_click_fallback.return_value = "[Tier 2 — OCR] Clicked."
+
+        result = self.automation.click_control(
+            {
+                "app": "Notepad",
+                "window": "Notepad",
+                "control_name": "Missing control",
+            },
+            screen_tools=screen_fallback,
+        )
+
+        self.assertIn("Tier 2", result)
+        screen_fallback._smart_click_fallback.assert_called_once()
 
     def test_stop_interrupts_task_operations(self):
         self.automation.stop()

@@ -5,13 +5,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import Mock
 
-from email_access import (
+from kerstro.hands.email_access import (
     DailyRecipientCap,
     EmailComposer,
     EmailProviderError,
     GmailDraftAPIProvider,
 )
-from rails import ApprovalBroker
+from kerstro.skin.rails import ApprovalBroker
 
 
 class FakeReader:

@@ -1,5 +1,5 @@
 """Memory limb compatibility exports."""
 
-from storage import atomic_write_text
+from kerstro.memory.storage import atomic_write_text
 
 __all__ = ["atomic_write_text"]

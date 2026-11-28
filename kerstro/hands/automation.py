@@ -11,9 +11,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from rails import ApprovalBroker
-from performance import timed_span
-from vision import VisionProvider, VisionProviderError
+from kerstro.skin.rails import ApprovalBroker
+from kerstro.performance import timed_span
+from kerstro.eyes.vision import VisionProvider, VisionProviderError
 
 
 class AutomationError(Exception):
@@ -151,6 +151,13 @@ class DesktopAutomation:
         self._stop_event = threading.Event()
         self._state_lock = threading.RLock()
         self._turn_state = threading.local()
+        self._cache_lock = threading.RLock()
+        self._cache_generation = 0
+        self._window_cache: list[Any] | None = None
+        self._control_cache: dict[tuple[int, int, int | None], list[Any]] = {}
+        self._control_maps: dict[
+            tuple[int, int, int | None], dict[tuple[str, str, str], list[Any]]
+        ] = {}
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -161,6 +168,11 @@ class DesktopAutomation:
     def begin_turn(self) -> None:
         self.reset_stop()
         self._turn_state.steps = 0
+        with self._cache_lock:
+            self._cache_generation += 1
+            self._window_cache = None
+            self._control_cache.clear()
+            self._control_maps.clear()
 
     def _charge_step(self) -> None:
         steps = getattr(self._turn_state, "steps", 0) + 1
@@ -262,30 +274,164 @@ class DesktopAutomation:
     ) -> Any:
         if not control_name.strip() and not automation_id.strip():
             raise AutomationError("Specify a control name or automation ID.")
-        for control in self._controls(window):
-            name, auto_id, kind = self._control_identity(control)
-            if (
-                (not control_name or name.casefold() == control_name.casefold())
-                and (not automation_id or auto_id == automation_id)
-                and (not control_type or kind.casefold() == control_type.casefold())
-            ):
-                return control
+        expected_name = control_name.casefold().strip()
+        expected_id = automation_id.strip()
+        expected_type = control_type.casefold().strip()
+        for max_depth in (2, None):
+            control_map = self._control_map(window, max_depth)
+            for (name, control_id, kind), controls in control_map.items():
+                if (
+                    (not expected_name or name == expected_name)
+                    and (not expected_id or control_id == expected_id)
+                    and (not expected_type or kind == expected_type)
+                ):
+                    return controls[0]
         raise AutomationError("The requested control was not found in this window.")
 
+    def _control_by_description(self, window: Any, description: str) -> Any | None:
+        target = description.casefold().strip()
+        if not target:
+            return None
+        for max_depth in (2, None):
+            for controls in self._control_map(window, max_depth).values():
+                for control in controls:
+                    name, automation_id, _kind = self._control_identity(control)
+                    labels = [value.casefold() for value in (name, automation_id) if value]
+                    if any(target in label or label in target for label in labels):
+                        return control
+        return None
+
+    def smart_click(
+        self,
+        target_description: str,
+        *,
+        app: str = "",
+        window: str = "",
+        screen_tools: Any | None = None,
+        double_click: bool = False,
+        _step_already_charged: bool = False,
+    ) -> str:
+        target = target_description.strip()
+        if not target:
+            raise AutomationError("smart_click requires a non-empty target description.")
+        if app:
+            self._ensure_trusted(app)
+        if not _step_already_charged:
+            self._charge_step()
+        self._check_running()
+
+        target_window = None
+        try:
+            target_window = self._window(window or app) if window or app else next(
+                iter(self._windows()), None
+            )
+        except AutomationError:
+            target_window = None
+
+        if target_window is not None:
+            control = self._control_by_description(target_window, target)
+            if control is not None:
+                self._confirm_if_risky(app or str(target_window.window_text()), f"click {target}")
+                target_window.set_focus()
+                if double_click and hasattr(control, "double_click_input"):
+                    control.double_click_input()
+                else:
+                    control.click_input()
+                    if double_click:
+                        control.click_input()
+                self.refresh_controls(target_window)
+                self._verify_window(target_window)
+                return f"[Tier 1 — UIA] smart_click clicked '{target}' via the accessibility tree."
+
+        if screen_tools is None:
+            raise AutomationError(
+                f"UI Automation could not locate '{target}' and no screen fallback is configured."
+            )
+        return screen_tools._smart_click_fallback(
+            {
+                "target": target,
+                "app": app,
+                "window": window
+                or (
+                    str(target_window.window_text())
+                    if target_window is not None
+                    else ""
+                ),
+                "double_click": double_click,
+            }
+        )
+
     @timed_span("uia_tree_read")
-    def _controls(self, window: Any, limit: int | None = None) -> list[Any]:
-        controls = window.descendants()
+    def _controls(
+        self, window: Any, limit: int | None = None, max_depth: int | None = 2
+    ) -> list[Any]:
+        """Return a cached, depth-bounded accessibility snapshot for this turn."""
         cap = self.control_limit if limit is None else limit
+        key = (self._cache_generation, self._window_handle(window), max_depth)
+        with self._cache_lock:
+            controls = self._control_cache.get(key)
+            if controls is None:
+                try:
+                    controls = list(window.descendants(depth=max_depth))
+                except TypeError as exc:
+                    raise AutomationError(
+                        "This UI Automation backend does not support depth-bounded traversal."
+                    ) from exc
+                self._control_cache[key] = controls
+                self._control_maps[key] = self._build_control_map(controls)
         return controls if cap <= 0 else controls[:cap]
+
+    def _control_map(
+        self, window: Any, max_depth: int | None
+    ) -> dict[tuple[str, str, str], list[Any]]:
+        key = (self._cache_generation, self._window_handle(window), max_depth)
+        with self._cache_lock:
+            if key not in self._control_maps:
+                self._controls(window, limit=0, max_depth=max_depth)
+            return self._control_maps[key]
+
+    @classmethod
+    def _build_control_map(
+        cls, controls: list[Any]
+    ) -> dict[tuple[str, str, str], list[Any]]:
+        control_map: dict[tuple[str, str, str], list[Any]] = {}
+        for control in controls:
+            name, automation_id, control_type = cls._control_identity(control)
+            key = (name.casefold(), automation_id, control_type.casefold())
+            control_map.setdefault(key, []).append(control)
+        return control_map
+
+    @staticmethod
+    def _window_handle(window: Any) -> int:
+        try:
+            return int(window.handle)
+        except (AttributeError, TypeError, ValueError):
+            return id(window)
+
+    def refresh_controls(self, window: Any) -> None:
+        handle = self._window_handle(window)
+        with self._cache_lock:
+            for key in [key for key in self._control_cache if key[1] == handle]:
+                self._control_cache.pop(key, None)
+                self._control_maps.pop(key, None)
+
+    def refresh_windows(self) -> None:
+        with self._cache_lock:
+            self._window_cache = None
+            self._control_cache.clear()
+            self._control_maps.clear()
 
     @timed_span("window_enumeration")
     def _windows(self) -> list[Any]:
-        return [
-            window
-            for window in self._desktop().windows()
-            if str(window.window_text()).strip().casefold()
-            != "kerstrooverlay".casefold()
-        ]
+        with self._cache_lock:
+            if self._window_cache is None:
+                self._window_cache = [
+                    window
+                    for window in self._desktop().windows()
+                    if str(window.window_text()).strip().casefold()
+                    != "kerstrooverlay".casefold()
+                ]
+            return list(self._window_cache)
 
     def list_windows(self, args: dict[str, Any]) -> str:
         if args:
@@ -323,6 +469,7 @@ class DesktopAutomation:
                 os.startfile(target)
             except OSError as exc:
                 raise AutomationError(f"Windows could not open {app}: {exc}") from exc
+        self.refresh_windows()
         deadline = time.monotonic() + self.operation_timeout
         while time.monotonic() < deadline:
             self._check_running()
@@ -522,6 +669,7 @@ class DesktopAutomation:
             )
         self._check_running()
         send_control.click_input()
+        self.refresh_controls(window)
         self._verify_window(window)
 
         deadline = time.monotonic() + min(self.operation_timeout, 5)
@@ -554,7 +702,9 @@ class DesktopAutomation:
             )
         return self._ensure_trusted(name)
 
-    def click_control(self, args: dict[str, Any]) -> str:
+    def click_control(
+        self, args: dict[str, Any], *, screen_tools: Any | None = None
+    ) -> str:
         app = self._ensure_trusted(args["app"])
         self._charge_step()
         name = args.get("control_name", "")
@@ -562,8 +712,26 @@ class DesktopAutomation:
         self._confirm_if_risky(app, action)
         self._check_running()
         window = self._window(args["window"])
-        control = self._control(window, **self._locator(args))
+        try:
+            control = self._control(window, **self._locator(args))
+        except AutomationError:
+            target = str(args.get("control_name") or args.get("automation_id") or "")
+            if screen_tools is None or not target.strip():
+                raise
+            result = self.smart_click(
+                target,
+                app=app,
+                window=args["window"],
+                screen_tools=screen_tools,
+                _step_already_charged=True,
+            )
+            expected = args.get("expected_control_name")
+            if expected:
+                self._wait_control(window, {"control_name": expected}, 5)
+                return f"{result} Expected control '{expected}' appeared."
+            return result
         control.click_input()
+        self.refresh_controls(window)
         self._verify_window(window)
         expected = args.get("expected_control_name")
         if expected:
@@ -601,6 +769,7 @@ class DesktopAutomation:
         actual = str(control.window_text())
         if actual != text:
             raise AutomationError("Text entry could not be verified; the task was stopped.")
+        self.refresh_controls(window)
         return f"Entered and verified text in {args.get('control_name') or args.get('automation_id')}."
 
     def press_keys(self, args: dict[str, Any]) -> str:
@@ -612,6 +781,7 @@ class DesktopAutomation:
         window = self._window(args["window"])
         window.set_focus()
         window.type_keys(keys, set_foreground=True)
+        self.refresh_controls(window)
         self._verify_window(window)
         return f"Pressed keys in {app}; the target window remained available."
 
@@ -679,6 +849,7 @@ class DesktopAutomation:
             window.move_window(x=x, y=y, width=width, height=height, repaint=True)
         else:
             raise AutomationError(f"Unsupported window operation {operation!r}.")
+        self.refresh_windows()
         self._verify_window(window)
         return f"Window operation '{operation}' completed in {app}; the window remains available."
 

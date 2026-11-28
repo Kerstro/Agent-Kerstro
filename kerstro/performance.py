@@ -9,7 +9,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, ParamSpec, TypeVar
 
-from rails import append_action_log
+from kerstro.skin.rails import append_action_log
 
 P = ParamSpec("P")
 R = TypeVar("R")

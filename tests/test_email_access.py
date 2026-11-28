@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from email_access import (
+from kerstro.hands.email_access import (
     EmailAssistant,
     EmailProviderError,
     FallbackEmailProvider,
@@ -131,7 +131,7 @@ class EmailAccessTests(unittest.TestCase):
     def test_imap_selects_readonly_and_fetches_without_mutating(self):
         fake = FakeIMAP()
         with (
-            patch("email_access.imaplib.IMAP4_SSL", return_value=fake),
+            patch("kerstro.hands.email_access.imaplib.IMAP4_SSL", return_value=fake),
             patch.dict(
                 "os.environ",
                 {

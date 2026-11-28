@@ -8,8 +8,8 @@ import urllib.error
 
 from google.genai import types
 
-from contracts import ToolCall, ToolSpec
-from providers import (
+from kerstro.brain.contracts import ToolCall, ToolSpec
+from kerstro.brain.providers import (
     ProviderError,
     _google_api_key,
     _gemini_contents,
@@ -114,7 +114,7 @@ class ProviderTests(unittest.TestCase):
                 + "\n"
             ).encode()
         )
-        with patch("providers.urllib.request.urlopen", return_value=response):
+        with patch("kerstro.brain.providers.urllib.request.urlopen", return_value=response):
             events = list(
                 _stream_ollama(
                     "system",
@@ -161,7 +161,7 @@ class ProviderTests(unittest.TestCase):
         response = io.BytesIO(
             "".join(json.dumps(chunk) + "\n" for chunk in chunks).encode()
         )
-        with patch("providers.urllib.request.urlopen", return_value=response):
+        with patch("kerstro.brain.providers.urllib.request.urlopen", return_value=response):
             events = list(
                 _stream_ollama(
                     "system",
@@ -232,7 +232,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_ollama_connection_failure_is_a_plain_language_error(self):
         with patch(
-            "providers.urllib.request.urlopen",
+            "kerstro.brain.providers.urllib.request.urlopen",
             side_effect=urllib.error.URLError("connection refused"),
         ):
             with self.assertRaisesRegex(ProviderError, "Could not connect to Ollama"):
@@ -263,7 +263,7 @@ class ProviderTests(unittest.TestCase):
             self.assertTrue(_google_api_key().startswith("AQ."))
 
     def test_each_provider_gets_its_own_model_name(self):
-        import providers
+        import kerstro.brain.providers as providers
 
         providers.configure_providers(
             {"name": "gemini", "model": "gemini-test", "ollama": {"model": "llama-test", "num_ctx": 8192}}

@@ -20,10 +20,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from agent import Agent  # noqa: E402
-from contracts import ToolCall, ToolSpec  # noqa: E402
-from performance import PerformanceTrace  # noqa: E402
-from providers import ProviderError, configure_providers, stream_reply  # noqa: E402
+from kerstro.brain.agent import Agent  # noqa: E402
+from kerstro.brain.contracts import ToolCall, ToolSpec  # noqa: E402
+from kerstro.performance import PerformanceTrace  # noqa: E402
+from kerstro.brain.providers import ProviderError, configure_providers, stream_reply  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -122,7 +122,7 @@ class BenchTools:
             self.facts["ocr"] = "Settings Save Cancel"
             return self.facts["ocr"]
         if call.name == "browser_read":
-            from browser_tools import _TextParser
+            from kerstro.hands.browser_tools import _TextParser
 
             parser = _TextParser()
             parser.feed((self.root / "page.html").read_text(encoding="utf-8"))
@@ -288,7 +288,7 @@ def _verify(scenario: Scenario, tools: BenchTools, answer: str) -> bool:
 
 
 def _startup_scenario() -> tuple[float, bool]:
-    import runtime
+    import kerstro.runtime as runtime
 
     with tempfile.TemporaryDirectory(prefix="kerstro-bench-startup-") as directory:
         temp_root = Path(directory)
@@ -320,7 +320,7 @@ def _offline_provider(scenario: Scenario, latency_seconds: float):
 def _live_provider(model_name: str):
     with (ROOT / "config.toml").open("rb") as source:
         config = tomllib.load(source)
-    import runtime
+    import kerstro.runtime as runtime
 
     runtime.load_env(ROOT / ".env")
     provider_config = config["provider"]

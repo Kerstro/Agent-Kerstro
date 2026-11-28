@@ -3,7 +3,7 @@
 ## Start
 
 - Worked on branch `optimize/audit-speed`; start tag `pre-optimize`.
-- Preserved pre-existing user edits in `config.toml`, `frontend/chat_window.py`,
+- Preserved pre-existing user edits in `config.toml`, `frontend/desktop_app.py`,
   `kerstro_overlay.py`, and `vision.py`.
 - Excluded local credentials, memory, logs, task state, browser profiles, saved
   skills/playbooks, and downloaded screenshots from inspection and edits.

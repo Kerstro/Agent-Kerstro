@@ -4,9 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from contracts import ToolCall
-from rails import ApprovalBroker
-from tools import ToolRegistry
+from kerstro.brain.contracts import ToolCall
+from kerstro.skin.rails import ApprovalBroker
+from kerstro.hands.tool_registry import ToolRegistry
 
 
 class ToolTests(unittest.TestCase):
@@ -83,7 +83,7 @@ class ToolTests(unittest.TestCase):
                     "ProgramData": str(self.root / "program-data"),
                 },
             ),
-            patch("tools.subprocess.Popen") as popen,
+            patch("kerstro.hands.tool_registry.subprocess.Popen") as popen,
         ):
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "claude"})
@@ -104,8 +104,8 @@ class ToolTests(unittest.TestCase):
                     "ProgramData": str(self.root / "missing-program-data"),
                 },
             ),
-            patch("tools.shutil.which", return_value=None),
-            patch("tools.os.startfile") as startfile,
+            patch("kerstro.hands.tool_registry.shutil.which", return_value=None),
+            patch("kerstro.hands.tool_registry.os.startfile") as startfile,
         ):
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "claude"})
@@ -117,19 +117,19 @@ class ToolTests(unittest.TestCase):
         )
 
     def test_browser_does_not_launch_a_new_comet_instance(self):
-        with patch("tools.subprocess.Popen") as popen:
+        with patch("kerstro.hands.tool_registry.subprocess.Popen") as popen:
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "browser"})
             )
-        self.assertIn("never launches Comet", result)
+        self.assertIn("Browser tools are not enabled", result)
         popen.assert_not_called()
 
     def test_web_app_requires_an_attached_browser(self):
-        with patch("tools.subprocess.Popen") as popen:
+        with patch("kerstro.hands.tool_registry.subprocess.Popen") as popen:
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "google_ai_studio"})
             )
-        self.assertIn("Browser tools are disabled", result)
+        self.assertIn("Browser tools are not enabled", result)
         popen.assert_not_called()
 
     def test_app_launcher_accepts_dynamic_app_names(self):
@@ -152,9 +152,9 @@ class ToolTests(unittest.TestCase):
                     "ProgramData": str(self.root / "missing-program-data"),
                 },
             ),
-            patch("tools.shutil.which", return_value=None),
-            patch("tools.os.startfile", side_effect=OSError("Not registered")),
-            patch("tools.subprocess.Popen") as popen,
+            patch("kerstro.hands.tool_registry.shutil.which", return_value=None),
+            patch("kerstro.hands.tool_registry.os.startfile", side_effect=OSError("Not registered")),
+            patch("kerstro.hands.tool_registry.subprocess.Popen") as popen,
         ):
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": "claude"})
@@ -166,7 +166,7 @@ class ToolTests(unittest.TestCase):
     def test_dynamic_target_does_not_open_source_files_through_associations(self):
         source = self.workspace / "script.py"
         source.write_text("print('hello')", encoding="utf-8")
-        with patch("tools.os.startfile") as startfile:
+        with patch("kerstro.hands.tool_registry.os.startfile") as startfile:
             result = self.tools.execute(
                 ToolCall("open_approved_app", {"app": str(source)})
             )

@@ -10,8 +10,8 @@ from http.client import HTTPMessage
 from pathlib import Path
 from unittest.mock import patch
 
-from performance import PerformanceTrace
-from speech import SentenceSpeaker, SpeechOutput
+from kerstro.performance import PerformanceTrace
+from kerstro.mouth.speech import SentenceSpeaker, SpeechOutput
 
 
 class FakeSpeech(SpeechOutput):
@@ -63,7 +63,7 @@ class SentenceSpeakerTests(unittest.TestCase):
         )
         with (
             patch.dict(os.environ, {"ELEVENLABS_API_KEY": "test-only"}),
-            patch("speech.urllib.request.urlopen", side_effect=error),
+            patch("kerstro.mouth.speech.urllib.request.urlopen", side_effect=error),
             patch.object(output, "_speak_windows", side_effect=lambda text: text) as windows,
         ):
             output.speak_sentence("Hello.")

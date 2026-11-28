@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable
 
-from rails import append_action_log, association_blocked_path
+from kerstro.skin.rails import append_action_log, association_blocked_path
 
 
 class SystemToolError(Exception):
@@ -36,6 +36,7 @@ class SystemTools:
         popen: Callable[..., Any] = subprocess.Popen,
         clipboard: Any | None = None,
         max_output_chars: int = 30000,
+        workspace: Path | None = None,
     ) -> None:
         self.action_log = action_log
         self.config = config or {}
@@ -43,6 +44,7 @@ class SystemTools:
         self.popen = popen
         self.clipboard = clipboard
         self.max_output_chars = max(1000, max_output_chars)
+        self._workspace = workspace
         self._background: dict[str, Any] = {}
         self._lock = threading.Lock()
         self._handlers: dict[str, Callable[[dict[str, Any]], str]] = {
@@ -70,6 +72,7 @@ class SystemTools:
             "http_request": self.http_request,
             "clipboard_read": self.clipboard_read,
             "clipboard_write": self.clipboard_write,
+            "batch_python_macro": self.batch_python_macro,
         }
 
     @property
@@ -89,7 +92,16 @@ class SystemTools:
             ("fs_hash", "Calculate a file hash.", {"path": string, "algorithm": {"type": "string", "enum": ["sha256", "sha1", "md5"]}}, ["path"]),
             ("fs_open", "Open a permitted binary file or folder without launching source files or logs.", {"path": string}, ["path"]),
             ("shell", "Run a PowerShell or cmd command and capture its output. Use background=true for a long-running process.", {"command": string, "shell": {"type": "string", "enum": ["powershell", "cmd"]}, "cwd": optional_string, "timeout": {"type": "integer"}, "background": {"type": "boolean"}}, ["command"]),
-            ("run_python", "Run Python code in a child Python process and capture output.", {"code": string, "cwd": optional_string, "timeout": {"type": "integer"}}, ["code"]),
+            (
+                "run_python",
+                (
+                    "Run a short Python macro in a child process. Repetitive workspace tasks "
+                    "can use Kerstro helpers from kerstro.macro: files, read_text, rename_file, "
+                    "workspace_path, and write_text."
+                ),
+                {"code": string, "cwd": optional_string, "timeout": {"type": "integer"}},
+                ["code"],
+            ),
             ("process_list", "List currently running processes.", {"name_filter": optional_string}, []),
             ("process_start", "Start an executable or command with optional arguments.", {"executable": string, "args": {"type": "array"}, "cwd": optional_string, "background": {"type": "boolean"}}, ["executable"]),
             ("process_kill", "Stop a process by PID.", {"pid": {"type": "integer"}}, ["pid"]),
@@ -173,7 +185,7 @@ class SystemTools:
         protected = {
             Path(path.anchor).resolve(),
             Path.home().resolve(),
-            Path(__file__).resolve().parent,
+            Path(__file__).resolve().parents[2],
             Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve(),
         }
         if path in protected:
@@ -261,15 +273,14 @@ class SystemTools:
         return self._format_process(completed)
 
     def run_python(self, args: dict[str, Any]) -> str:
-        completed = self.process_runner(
-            [sys.executable, "-c", str(args["code"])],
-            cwd=str(self._cwd(args.get("cwd")) or Path.cwd()),
-            capture_output=True,
-            text=True,
-            timeout=self._timeout(args),
-            check=False,
-        )
-        return self._format_process(completed)
+        macro_args = {
+            "code": args["code"],
+            "cwd": args.get("cwd"),
+            "description": "Python macro",
+        }
+        if "timeout" in args:
+            macro_args["timeout"] = args["timeout"]
+        return self.batch_python_macro(macro_args)
 
     def process_list(self, args: dict[str, Any]) -> str:
         command = [
@@ -450,6 +461,70 @@ class SystemTools:
         clipboard.copy(str(args["text"]))
         return "Clipboard text updated."
 
+    def batch_python_macro(self, args: dict[str, Any]) -> str:
+        """Run a one-shot Python macro script in an isolated child process.
+
+        The script has access to the workspace path via the KERSTRO_WORKSPACE
+        environment variable.  stdout + stderr are captured and returned as the
+        result.  The script is written to a temporary file and deleted after
+        execution so it never persists sensitive intermediate state.
+        """
+        code = str(args.get("code", "")).strip()
+        if not code:
+            raise SystemToolError("batch_python_macro: 'code' must be non-empty.")
+        description = str(args.get("description", "batch macro")).strip()
+        project_root = Path(__file__).resolve().parents[2]
+        cwd = str(self._cwd(args.get("cwd")) or self._workspace or project_root)
+        timeout = self._timeout(args) if "timeout" in args else min(
+            int(self.config.get("shell_timeout_seconds", 120)), 300
+        )
+        env = {**os.environ}
+        env["KERSTRO_PROJECT_ROOT"] = str(project_root)
+        python_path = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = os.pathsep.join(
+            item for item in (str(project_root), python_path) if item
+        )
+        if self._workspace is not None:
+            env["KERSTRO_WORKSPACE"] = str(self._workspace)
+
+        # Write to a named temporary file so the script can import stdlib cleanly.
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".py", delete=False, encoding="utf-8"
+        ) as tmp:
+            tmp.write(code)
+            tmp_path = tmp.name
+
+        try:
+            completed = self.process_runner(
+                [sys.executable, tmp_path],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+                env=env,
+            )
+        except subprocess.TimeoutExpired:
+            raise SystemToolError(
+                f"batch_python_macro timed out after {timeout}s."
+            )
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+        output_parts = []
+        if completed.stdout and completed.stdout.strip():
+            output_parts.append(completed.stdout.strip())
+        if completed.returncode != 0:
+            err = (completed.stderr or "").strip()
+            raise SystemToolError(
+                f"batch_python_macro '{description}' failed (exit {completed.returncode})"
+                + (f":\n{err}" if err else ".")
+            )
+        return "\n".join(output_parts) if output_parts else f"batch_python_macro '{description}' completed successfully (no output)."
+
     def _get_clipboard(self) -> Any:
         if self.clipboard is not None:
             return self.clipboard
@@ -494,3 +569,4 @@ class SystemTools:
         if len(text) <= self.max_output_chars:
             return text
         return text[: self.max_output_chars] + "\n[Output truncated.]"
+

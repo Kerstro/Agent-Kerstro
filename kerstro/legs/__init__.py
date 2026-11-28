@@ -9,7 +9,7 @@ def __getattr__(name: str):
 
         return {"Heartbeat": Heartbeat, "HeartbeatError": HeartbeatError}[name]
     if name == "PlanningTools":
-        from planning_tools import PlanningTools
+        from kerstro.legs.planning_tools import PlanningTools
 
         return PlanningTools
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -18,14 +18,14 @@
 ## Step 1 baseline
 
 - Flat snapshot: `tests/golden/tools_flat.json`
-- Complete registry map: `tool_map.json` and `docs/tool_map.md`
+- Complete registry map: `docs/tool_map.json` and `docs/tool_map.md`
 - Offline evaluator: `evals/run_evals.py`
 - Baseline output: `evals/baseline_offline.json`
 - Tests: 107 passing
 - Compile check: passing
 
 The offline evaluator is a capability-presence check, not a live Windows
-verification. Live UI Automation, Gmail credentials, browser attachment, and
+verification. Live UI Automation, Gmail credentials, normal browser interaction, and
 provider behavior remain environment-dependent.
 
 ## Step 2 completion

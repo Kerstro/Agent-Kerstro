@@ -5,7 +5,7 @@ __all__ = ["EmailAssistant", "Transcriber", "TranscriptionError"]
 
 def __getattr__(name: str):
     if name == "EmailAssistant":
-        from email_access import EmailAssistant
+        from kerstro.hands.email_access import EmailAssistant
 
         return EmailAssistant
     if name in {"Transcriber", "TranscriptionError"}:

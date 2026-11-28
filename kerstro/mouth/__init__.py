@@ -5,7 +5,7 @@ __all__ = ["EmailComposer", "SentenceSpeaker", "SpeechError", "SpeechOutput"]
 
 def __getattr__(name: str):
     if name == "EmailComposer":
-        from email_access import EmailComposer
+        from kerstro.hands.email_access import EmailComposer
 
         return EmailComposer
     if name in {"SentenceSpeaker", "SpeechError", "SpeechOutput"}:

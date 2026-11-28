@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
-from performance import timed_span
+from kerstro.performance import timed_span
 
 
 class SpeechError(Exception):

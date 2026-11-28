@@ -1,6 +1,6 @@
 """Safety, risk, untrusted-content, and audit limb exports."""
 
-from contracts import ToolSpec
+from kerstro.brain.contracts import ToolSpec
 
 __all__ = ["ApprovalBroker", "ToolSpec", "append_action_log", "untrusted_tool_data"]
 

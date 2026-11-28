@@ -8,13 +8,14 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Protocol
 
-from contracts import Message, ProviderEvent, ToolCall, ToolSpec
-from providers import ProviderError
-from rails import contains_embedded_instructions
-from storage import atomic_write_text
+from kerstro.brain.contracts import Message, ProviderEvent, ToolCall, ToolSpec
+from kerstro.brain.providers import ProviderError
+from kerstro.skin.rails import contains_embedded_instructions
+from kerstro.memory.storage import atomic_write_text
 
 StreamProvider = Callable[..., Iterator[ProviderEvent]]
 
@@ -190,42 +191,99 @@ class Agent:
                             "tool_calls": assistant_tool_calls,
                         }
                     )
-                    for call, recorded_call in zip(
-                        tool_calls, assistant_tool_calls, strict=True
-                    ):
-                        self._raise_if_cancelled(active_cancel, cancel_event)
+                    # ------------------------------------------------------------------
+                    # Execute tool calls.  Leading contiguous "read"-risk tools are
+                    # dispatched concurrently; mutating tools are always sequential.
+                    # ------------------------------------------------------------------
+                    tool_results: dict[str, str] = {}
+
+                    def _run_one(call: ToolCall, rec: dict) -> tuple[str, str]:
+                        t0 = time.perf_counter()
+                        outcome = "failed"
                         if self.tools is None:
-                            result = "Tool execution failed: no tools are enabled."
+                            res = "Tool execution failed: no tools are enabled."
                         else:
-                            if (
-                                not activity_started
-                                and self.activity_indicator is not None
-                                and call.name.casefold() not in self.quiet_tools
-                            ):
-                                self.activity_indicator.begin()
-                                activity_started = True
-                            tool_started = time.perf_counter()
-                            tool_outcome = "failed"
                             try:
-                                result = self.tools.execute(call)
-                                tool_outcome = (
+                                res = self.tools.execute(call)
+                                outcome = (
                                     "failed"
-                                    if result.startswith("Tool execution failed")
+                                    if res.startswith("Tool execution failed")
                                     else "completed"
                                 )
+                            except Exception as exc:
+                                res = f"Tool execution failed: {exc}"
                             finally:
                                 self._record_performance(
                                     "tool_call",
-                                    (time.perf_counter() - tool_started) * 1000,
-                                    outcome=tool_outcome,
-                                    **(
-                                        {"operation": call.name}
-                                        if re.fullmatch(
-                                            r"[a-z][a-z0-9_]{0,63}", call.name
-                                        )
-                                        else {}
-                                    ),
+                                    (time.perf_counter() - t0) * 1000,
+                                    outcome=outcome,
+                                    **({"operation": call.name}
+                                       if re.fullmatch(r"[a-z][a-z0-9_]{0,63}", call.name)
+                                       else {}),
                                 )
+                        return rec["id"], res
+
+                    def _is_read_only(call: ToolCall) -> bool:
+                        if self.tools is None:
+                            return False
+                        classifier = getattr(self.tools, "is_read_only", None)
+                        if classifier is not None:
+                            return bool(classifier(call))
+                        for spec in self.tools.specs:
+                            if spec.name == call.name:
+                                return getattr(spec, "risk", "write") == "read"
+                        return False
+
+                    # Activate overlay for first non-quiet tool.
+                    for call in tool_calls:
+                        if (
+                            not activity_started
+                            and self.activity_indicator is not None
+                            and call.name.casefold() not in self.quiet_tools
+                        ):
+                            self.activity_indicator.begin()
+                            activity_started = True
+                            break
+
+                    pairs = list(zip(tool_calls, assistant_tool_calls, strict=True))
+                    for call, _recorded_call in pairs:
+                        fingerprint = call.name + json.dumps(
+                            call.arguments, sort_keys=True, ensure_ascii=False
+                        )
+                        if no_progress.get(fingerprint, 0) >= self.max_no_progress_repeats:
+                            raise ProviderError(
+                                f"Tool '{call.name}' failed repeatedly without progress; "
+                                "the turn was stopped safely."
+                            )
+                    index = 0
+                    while index < len(pairs):
+                        self._raise_if_cancelled(active_cancel, cancel_event)
+                        if _is_read_only(pairs[index][0]):
+                            end = index + 1
+                            while end < len(pairs) and _is_read_only(pairs[end][0]):
+                                end += 1
+                            read_batch = pairs[index:end]
+                            with ThreadPoolExecutor(
+                                max_workers=min(8, len(read_batch))
+                            ) as pool:
+                                futures = [
+                                    pool.submit(_run_one, call, rec)
+                                    for call, rec in read_batch
+                                ]
+                                for future in as_completed(futures):
+                                    cid, res = future.result()
+                                    tool_results[cid] = res
+                            index = end
+                        else:
+                            call, rec = pairs[index]
+                            cid, res = _run_one(call, rec)
+                            tool_results[cid] = res
+                            index += 1
+
+                    for call, recorded_call in zip(
+                        tool_calls, assistant_tool_calls, strict=True
+                    ):
+                        result = tool_results[recorded_call["id"]]
                         fingerprint = call.name + json.dumps(
                             call.arguments, sort_keys=True, ensure_ascii=False
                         )

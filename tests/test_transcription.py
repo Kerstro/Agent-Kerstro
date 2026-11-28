@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from transcription import Transcriber
+from kerstro.ears.transcription import Transcriber
 
 
 class TranscriptionTests(unittest.TestCase):

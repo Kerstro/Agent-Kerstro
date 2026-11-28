@@ -21,9 +21,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
-from contracts import ProviderEvent
-from providers import ProviderError, stream_reply
-from rails import contains_embedded_instructions
+from kerstro.brain.contracts import ProviderEvent
+from kerstro.brain.providers import ProviderError, stream_reply
+from kerstro.skin.rails import contains_embedded_instructions
 
 
 class EmailProviderError(Exception):

@@ -11,23 +11,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from automation import DesktopAutomation
-from app_knowledge import AppKnowledge
-from browser_tools import BrowserTools
-from contracts import ToolCall, ToolSpec
-from document_tools import DocumentTools
-from email_access import EmailAssistant, EmailComposer
-from planning_tools import PlanningTools
-from rails import (
+from kerstro.hands.automation import DesktopAutomation
+from kerstro.brain.app_knowledge import AppKnowledge
+from kerstro.hands.browser_tools import BrowserTools
+from kerstro.brain.contracts import ToolCall, ToolSpec
+from kerstro.hands.document_tools import DocumentTools
+from kerstro.hands.email_access import EmailAssistant, EmailComposer
+from kerstro.legs.planning_tools import PlanningTools
+from kerstro.skin.rails import (
     ApprovalBroker,
     append_action_log,
     association_blocked_path,
     contains_embedded_instructions,
     untrusted_tool_data,
 )
-from storage import atomic_write_text
-from system_tools import SystemTools
-from screen_tools import ScreenTools
+from kerstro.memory.storage import atomic_write_text
+from kerstro.hands.system_tools import SystemTools
+from kerstro.eyes.screen_tools import ScreenTools
 
 ToolHandler = Callable[[dict[str, Any]], str]
 
@@ -177,7 +177,7 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
         self._register(
             "open_approved_app",
-            "Open an approved Windows app or URL in the already-attached browser. Also open Kerstro's workspace folder.",
+            "Open an approved Windows app or URL in the user's normal browser. Also open Kerstro's workspace folder.",
             {
                 "type": "object",
                 "properties": {
@@ -483,6 +483,10 @@ class ToolRegistry:
         def run(args: dict[str, Any]) -> str:
             if self.automation is None:
                 raise ToolError("Windows UI Automation is not configured.")
+            if operation == "click_control":
+                return self.automation.click_control(
+                    args, screen_tools=self.screen_tools
+                )
             handler = getattr(self.automation, operation)
             return handler(args)
 
@@ -745,6 +749,25 @@ class ToolRegistry:
         Explicit registrations can still override this; the name mapping keeps
         old integrations safe while they migrate away from boolean flags.
         """
+        if name in {
+            "background_process_status",
+            "browser_read_page",
+            "browser_tabs",
+            "browser_wait",
+            "clipboard_read",
+            "document_read",
+            "fs_hash",
+            "fs_read",
+            "fs_search",
+            "list_windows",
+            "process_list",
+            "screen_capture",
+            "screen_ocr",
+            "system_info",
+            "web_fetch",
+            "web_search",
+        } or name.startswith(("read_", "list_", "get_", "find_", "search_")):
+            return "read"
         if name in {"shell", "run_python", "process_start", "process_kill",
                     "install_pip", "install_winget"}:
             return "system"
@@ -800,6 +823,7 @@ class ToolRegistry:
         for name, tool in self._tools.items():
             grouped.setdefault(tool.spec.family, []).append(name)
         legacy = self._tools
+        self._dispatch_legacy = legacy
         self._tools = {}
         self._dispatch_aliases: dict[str, str] = {}
         for family, names in grouped.items():
@@ -890,6 +914,19 @@ class ToolRegistry:
         if self.automation is not None:
             self.automation.begin_turn()
 
+    def is_read_only(self, call: ToolCall) -> bool:
+        legacy = getattr(self, "_dispatch_legacy", None)
+        if legacy is not None:
+            action = (
+                str(call.arguments.get("action", ""))
+                if call.name in self._tools
+                else call.name
+            )
+            tool = legacy.get(action)
+        else:
+            tool = self._tools.get(call.name)
+        return tool is not None and tool.spec.risk == "read"
+
     def execute(self, call: ToolCall) -> str:
         tool = self._tools.get(call.name)
         if tool is None and hasattr(self, "_dispatch_aliases"):
@@ -977,18 +1014,14 @@ class ToolRegistry:
             os.startfile(str(self.workspace))
             return "Opened Kerstro's workspace folder."
         if app in {"browser", "comet"}:
-            raise ToolError(
-                "Kerstro never launches Comet. Start the browser with remote "
-                "debugging and use browser tools to attach to it."
-            )
+            if self.browser_tools is None:
+                raise ToolError("Browser tools are not enabled.")
+            return self.browser_tools.open_browser()
         if app in WEB_APP_URLS:
             if self.browser_tools is None:
-                raise ToolError(
-                    "Browser tools are disabled; enable [browser].enabled and "
-                    "start the existing browser with remote debugging."
-                )
+                raise ToolError("Browser tools are not enabled.")
             result = self.browser_tools.browser_open({"url": WEB_APP_URLS[app]})
-            return f"Opened {WEB_APP_NAMES[app]} in the attached browser. {result}"
+            return f"Opened {WEB_APP_NAMES[app]} in the system browser. {result}"
         self._open_desktop_app(app)
         return f"Opened {self._app_display_name(app)}."
 
@@ -1407,6 +1440,9 @@ class ToolSubset:
 
     def begin_turn(self) -> None:
         self._registry.begin_turn()
+
+    def is_read_only(self, call: ToolCall) -> bool:
+        return self._registry.is_read_only(call)
 
     def execute(self, call: ToolCall) -> str:
         if call.name not in self._names:

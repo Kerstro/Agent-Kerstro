@@ -6,8 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from agent import Agent
-from heartbeat import Heartbeat, HeartbeatError, _parse_clock, _validate_tasks
+from kerstro.brain.agent import Agent
+from kerstro.legs.heartbeat import Heartbeat, HeartbeatError, _parse_clock, _validate_tasks
 
 
 class HeartbeatTests(unittest.TestCase):

@@ -9,7 +9,7 @@ import urllib.request
 from collections.abc import Iterator, Sequence
 from typing import Any
 
-from contracts import Message, ProviderEvent, ToolCall, ToolSpec
+from kerstro.brain.contracts import Message, ProviderEvent, ToolCall, ToolSpec
 
 
 class ProviderError(Exception):

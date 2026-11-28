@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
 
-from storage import atomic_write_text
+from kerstro.memory.storage import atomic_write_text
 
 
 class PlanningToolError(Exception):
@@ -197,7 +197,7 @@ class PlanningTools:
             prompt = str(args.get("prompt", ""))
             if not prompt:
                 raise PlanningToolError("A prompt is required to create a scheduled task.")
-            launcher = Path(__file__).with_name("main.py")
+            launcher = Path(__file__).resolve().parents[2] / "main.py"
             encoded_prompt = base64.b64encode(prompt.encode("utf-8")).decode("ascii")
             action = f'"{sys.executable}" "{launcher}" --prompt-b64 {encoded_prompt}'
             result = self.process_runner(

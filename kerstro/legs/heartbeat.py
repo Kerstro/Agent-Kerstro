@@ -10,8 +10,8 @@ from datetime import datetime, time as local_time
 from pathlib import Path
 from typing import Any, Callable
 
-from agent import Agent, TurnCancelled
-from storage import atomic_write_text
+from kerstro.brain.agent import Agent, TurnCancelled
+from kerstro.memory.storage import atomic_write_text
 
 
 class HeartbeatError(Exception):

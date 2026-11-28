@@ -1,14 +1,15 @@
 import json
+import threading
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from agent import Agent
-from contracts import ToolCall
-from providers import ProviderError
-from rails import ApprovalBroker
-from tools import ToolRegistry
+from kerstro.brain.agent import Agent
+from kerstro.brain.contracts import ToolCall, ToolSpec
+from kerstro.brain.providers import ProviderError
+from kerstro.skin.rails import ApprovalBroker
+from kerstro.hands.tool_registry import ToolRegistry
 
 
 class AgentTests(unittest.TestCase):
@@ -154,6 +155,56 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(
                 (root / "workspace" / "two.txt").read_text(), "second"
             )
+
+    def test_contiguous_read_only_groups_run_parallel_around_mutations(self):
+        events = []
+        lock = threading.Lock()
+        barrier = threading.Barrier(2)
+
+        class Tools:
+            specs = [
+                ToolSpec(name, name, {"type": "object", "properties": {}}, True, "test", risk)
+                for name, risk in (
+                    ("read_first", "read"),
+                    ("mutate", "write"),
+                    ("read_tail_one", "read"),
+                    ("read_tail_two", "read"),
+                )
+            ]
+
+            def begin_turn(self):
+                return None
+
+            def execute(self, call):
+                if call.name.startswith("read_tail"):
+                    barrier.wait(timeout=2)
+                with lock:
+                    events.append(call.name)
+                return call.name
+
+        provider_calls = 0
+
+        def provider(_system, _messages, **_kwargs):
+            nonlocal provider_calls
+            provider_calls += 1
+            if provider_calls == 1:
+                for name in ("read_first", "mutate", "read_tail_one", "read_tail_two"):
+                    yield ToolCall(name, {})
+            else:
+                yield "Done."
+
+        agent = Agent(
+            name="Kerstro",
+            personality="Be helpful.",
+            provider="fake",
+            model="test",
+            stream_provider=provider,
+            tools=Tools(),
+        )
+
+        self.assertEqual("".join(agent.turn("Run the calls")), "Done.")
+        self.assertEqual(events[0:2], ["read_first", "mutate"])
+        self.assertEqual(set(events[2:]), {"read_tail_one", "read_tail_two"})
 
     def test_tool_failure_is_returned_to_model_without_crashing(self):
         with TemporaryDirectory() as folder:

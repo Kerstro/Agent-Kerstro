@@ -13,8 +13,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import runtime
-from tools import ToolRegistry
+import kerstro.runtime as runtime
+from kerstro.hands.tool_registry import ToolRegistry
 
 
 TASKS = [

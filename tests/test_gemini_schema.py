@@ -7,9 +7,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from contracts import ToolSpec
-from providers import _gemini_declaration, _gemini_schema
-from tools import _coerce_json_strings
+from kerstro.brain.contracts import ToolSpec
+from kerstro.brain.providers import _gemini_declaration, _gemini_schema
+from kerstro.hands.tool_registry import _coerce_json_strings
 
 
 def _problems(schema, path="$"):
@@ -45,7 +45,7 @@ class GeminiSchemaTests(unittest.TestCase):
         self.assertNotIn("parameters", _gemini_declaration(spec))
 
     def test_every_registered_tool_is_gemini_safe(self):
-        import runtime
+        import kerstro.runtime as runtime
 
         agent_tools = runtime.Runtime(enable_voice=False).agent.tools.specs
         for spec in agent_tools:

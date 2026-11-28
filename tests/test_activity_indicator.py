@@ -4,12 +4,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from activity_indicator import ActivityIndicator
-from agent import Agent, TurnCancelled
-from automation import DesktopAutomation
-from contracts import ToolCall
-from kerstro_overlay import OverlayWatchdog
-from rails import ApprovalBroker
+from kerstro.skin.activity_indicator import ActivityIndicator
+from kerstro.brain.agent import Agent, TurnCancelled
+from kerstro.hands.automation import DesktopAutomation
+from kerstro.brain.contracts import ToolCall
+from kerstro.skin.kerstro_overlay import OverlayWatchdog
+from kerstro.skin.rails import ApprovalBroker
 
 
 class FakeStdin:

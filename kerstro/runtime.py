@@ -15,13 +15,13 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from activity_indicator import ActivityIndicator
-from agent import Agent, TurnCancelled
-from app_knowledge import AppKnowledge
-from automation import DesktopAutomation
-from browser_tools import BrowserTools
-from document_tools import DocumentTools
-from email_access import (
+from kerstro.skin.activity_indicator import ActivityIndicator
+from kerstro.brain.agent import Agent, TurnCancelled
+from kerstro.brain.app_knowledge import AppKnowledge
+from kerstro.hands.automation import DesktopAutomation
+from kerstro.hands.browser_tools import BrowserTools
+from kerstro.hands.document_tools import DocumentTools
+from kerstro.hands.email_access import (
     DailyRecipientCap,
     EmailAssistant,
     EmailComposer,
@@ -29,19 +29,19 @@ from email_access import (
     create_draft_provider,
     create_email_provider,
 )
-from heartbeat import Heartbeat, HeartbeatError
-from providers import ProviderError, stream_reply
-from planning_tools import PlanningTools
-from performance import PerformanceTrace, timed_span
-from rails import ApprovalBroker, ApprovalRequest
-from screen_tools import ScreenTools
-from speech import SentenceSpeaker, SpeechError, SpeechOutput
-from tools import ToolRegistry
-from system_tools import SystemTools
-from voice import VoiceController, VoiceError
-from vision import create_vision_provider
+from kerstro.legs.heartbeat import Heartbeat, HeartbeatError
+from kerstro.brain.providers import ProviderError, stream_reply
+from kerstro.legs.planning_tools import PlanningTools
+from kerstro.performance import PerformanceTrace, timed_span
+from kerstro.skin.rails import ApprovalBroker, ApprovalRequest
+from kerstro.eyes.screen_tools import ScreenTools
+from kerstro.mouth.speech import SentenceSpeaker, SpeechError, SpeechOutput
+from kerstro.hands.tool_registry import ToolRegistry
+from kerstro.hands.system_tools import SystemTools
+from kerstro.mouth.voice import VoiceController, VoiceError
+from kerstro.eyes.vision import create_vision_provider
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 LEGACY_STATE_FILES = {
     ".trillion-heartbeat.json": ".kerstro-heartbeat.json",
     ".trillion-email-recipient-cap.json": ".kerstro-email-recipient-cap.json",
@@ -173,6 +173,7 @@ class Runtime:
                 **system_config,
             },
             max_output_chars=int(tool_config.get("max_output_chars", 30000)),
+            workspace=_configured_path(ROOT, paths.get("workspace", "workspace")),
         )
         self.screen_tools = ScreenTools(
             downloads=_configured_path(ROOT, paths["downloads"]),
@@ -186,11 +187,10 @@ class Runtime:
         )
         browser_config = self.config.get("browser", {})
         self.browser_tools = BrowserTools(
-            cdp_url=str(browser_config.get("cdp_url", "http://127.0.0.1:9222")),
-            profile_directory=_configured_path(
-                ROOT, str(browser_config.get("profile_directory", "browser_profile"))
-            ),
-            default_browser=str(browser_config.get("default_browser", "comet")),
+            automation=self.automation,
+            screen_tools=self.screen_tools,
+            system_tools=self.system_tools,
+            default_browser=str(browser_config.get("default_browser", "system")),
             performance_trace=self.performance_trace,
         )
         self.document_tools = DocumentTools(
@@ -367,32 +367,8 @@ class Runtime:
         )
         self.speech: SpeechOutput | None = None
         self.voice: Any = None
+        self.voice_allowed = enable_voice and self.config.get("voice", {}).get("enabled", True)
         self._stop_listener: Any = None
-        if enable_voice and self.config.get("voice", {}).get("enabled", True):
-            tts_config = self.config.get("tts", {})
-            try:
-                self.speech = SpeechOutput(
-                    provider=tts_config.get("provider", "windows"),
-                    elevenlabs_voice_id=os.environ.get("ELEVENLABS_VOICE_ID")
-                    or tts_config.get(
-                        "elevenlabs_voice_id", "sORaZLDX8cooqyXRc4BC"
-                    ),
-                    elevenlabs_model=tts_config.get(
-                        "elevenlabs_model", "eleven_flash_v2_5"
-                    ),
-                    on_notice=lambda text: self.events.put(("notice", text)),
-                    performance_trace=self.performance_trace,
-                )
-                self.voice = VoiceController(
-                    events=self.events,
-                    agent_cancel=self.agent.cancel,
-                    speech=self.speech,
-                    voice_config=self.config["voice"],
-                    performance_trace=self.performance_trace,
-                )
-            except (ImportError, OSError, ValueError, SpeechError, VoiceError) as exc:
-                self.events.put(("voice_error", str(exc)))
-                self.voice = None
         if self.performance_trace is not None:
             self.performance_trace.record(
                 "startup", (time.perf_counter() - startup_started) * 1000
@@ -412,7 +388,7 @@ class Runtime:
             raise ValueError("provider.name must be 'gemini' or 'ollama'.")
         if not str(config["provider"].get("model", "")).strip():
             raise ValueError("provider.model must be set in config.toml.")
-        from providers import configure_providers
+        from kerstro.brain.providers import configure_providers
 
         configure_providers(config["provider"])
         generation = config["generation"]
@@ -506,20 +482,7 @@ class Runtime:
         )
         self._start_stop_hotkey()
         self._start_frontend()
-        if self.voice:
-            try:
-                self.voice.start()
-            except Exception as exc:
-                self.events.put(
-                    ("voice_error", f"Push-to-talk could not start: {exc}")
-                )
-                try:
-                    self.voice.stop()
-                except Exception as cleanup_error:
-                    self.events.put(
-                        ("voice_error", f"Voice cleanup failed: {cleanup_error}")
-                    )
-                self.voice = None
+        self._send_frontend_event("voice_state", False)
         self.heartbeat.start()
         input_thread = threading.Thread(
             target=self._read_input, name="kerstro-console-input", daemon=True
@@ -551,8 +514,37 @@ class Runtime:
                 elif event == "frontend_input":
                     self._last_activity = time.monotonic()
                     running = self._handle_input(payload)
+                elif event == "frontend_voice_toggle":
+                    if not self.voice_allowed:
+                        self._send_frontend_event("voice_state", False)
+                    else:
+                        try:
+                            if payload:
+                                if self.voice is None:
+                                    tts_config = self.config.get("tts", {})
+                                    self.speech = SpeechOutput(
+                                        provider=tts_config.get("provider", "windows"),
+                                        performance_trace=self.performance_trace,
+                                    )
+                                    self.voice = VoiceController(
+                                        events=self.events,
+                                        agent_cancel=self.agent.cancel,
+                                        speech=self.speech,
+                                        voice_config=self.config["voice"],
+                                        performance_trace=self.performance_trace,
+                                    )
+                                self.voice.start()
+                            else:
+                                if self.voice is not None:
+                                    self.voice.deactivate()
+                            self._send_frontend_event("voice_state", bool(payload))
+                            self.events.put(("status", "Voice mode enabled. Hold right Ctrl to talk." if payload else "Voice mode disabled."))
+                        except (ImportError, OSError, ValueError, SpeechError, VoiceError) as exc:
+                            self._send_frontend_event("voice_state", False)
+                            self.events.put(("voice_error", f"Could not change voice mode: {exc}"))
                 elif event == "frontend_closed":
                     self._close_frontend()
+                    running = False
                 elif event == "turn_started":
                     source = payload
                     print(f"\n{self.agent.name}: ", end="", flush=True)
@@ -618,7 +610,7 @@ class Runtime:
         settings = self.config.get("frontend", {})
         if not bool(settings.get("enabled", True)):
             return
-        script = ROOT / "frontend" / "chat_window.py"
+        script = ROOT / "frontend" / "desktop_app.py"
         try:
             process = subprocess.Popen(
                 [_frontend_interpreter(ROOT), "-u", str(script)],
@@ -654,6 +646,8 @@ class Runtime:
                     self.events.put(("frontend_input", str(message.get("text", ""))))
                 elif message_type == "closed":
                     self.events.put(("frontend_closed", None))
+                elif message_type == "voice_toggle":
+                    self.events.put(("frontend_voice_toggle", bool(message.get("enabled"))))
                 elif message_type == "error":
                     self.events.put(("status", str(message.get("message", "Floating UI failed."))))
         finally:
@@ -662,7 +656,7 @@ class Runtime:
                 self.events.put(("status", "Floating UI exited."))
 
     def _send_frontend_event(self, event: str, payload: Any) -> None:
-        if event not in {"turn_started", "chunk", "turn_done", "status", "notice", "fatal", "voice_error"}:
+        if event not in {"turn_started", "chunk", "turn_done", "status", "notice", "fatal", "voice_error", "voice_state"}:
             return
         process = self._frontend_process
         if process is None or process.stdin is None:
@@ -734,7 +728,9 @@ class Runtime:
             try:
                 text = input("\nYou> ")
             except (EOFError, KeyboardInterrupt):
-                self.events.put(("exit", None))
+                # GUI launches commonly have no attached console stdin.
+                if self._frontend_process is None:
+                    self.events.put(("exit", None))
                 return
             self.events.put(("input", text))
             if text.strip().lower() in {"/exit", "/quit"}:
@@ -921,7 +917,7 @@ class Runtime:
             self.heartbeat.mark_delivered(notice["id"])
 
 
-def run(*, enable_voice: bool = False) -> None:
+def run(*, enable_voice: bool = True) -> None:
     try:
         runtime = Runtime(enable_voice=enable_voice)
     except (ValueError, HeartbeatError, OSError, KeyError, TypeError) as exc:

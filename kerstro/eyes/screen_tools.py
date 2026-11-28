@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from performance import timed_span
+from kerstro.hands.automation import AutomationError
+from kerstro.performance import timed_span
 
 
 class ScreenToolError(Exception):
@@ -40,6 +41,8 @@ class ScreenTools:
         self._performance_trace = performance_trace
         self._ocr_engine: Any | None = None
         self._ocr_lock = threading.Lock()
+        self._ocr_cache_key: str | None = None
+        self._ocr_cache_labels: list[tuple[int, int, int, int, str]] = []
         self.human_like_delay_ms = max(0, human_like_delay_ms)
         self._set_dpi_awareness()
 
@@ -67,6 +70,78 @@ class ScreenTools:
     def mouse_move(self, args: dict[str, Any]) -> str:
         self._mouse().moveTo(int(args["x"]), int(args["y"]))
         return f"Moved pointer to ({args['x']}, {args['y']})."
+
+    def smart_click(self, args: dict[str, Any]) -> str:
+        target = str(args.get("target", "")).strip()
+        if not target:
+            raise ScreenToolError("smart_click requires a non-empty 'target' description.")
+        if self.automation is not None:
+            return self.automation.smart_click(
+                target,
+                app=str(args.get("app", "")).strip(),
+                window=str(args.get("window", "")).strip(),
+                screen_tools=self,
+                double_click=bool(args.get("double_click", False)),
+            )
+        return self._smart_click_fallback(args)
+
+    def _smart_click_fallback(self, args: dict[str, Any]) -> str:
+        target = str(args["target"]).strip()
+        title = str(args.get("window", "")).strip()
+        window = None
+        if self.automation is not None:
+            if title:
+                try:
+                    window = self.automation._window(title)
+                except AutomationError:
+                    window = None
+            else:
+                windows = self.automation._windows()
+                window = next(
+                    (item for item in windows if item.is_active()),
+                    windows[0] if windows else None,
+                )
+
+        origin = _virtual_origin()
+        try:
+            if window is not None:
+                title = str(window.window_text())
+                rect = window.rectangle()
+                origin = (rect.left, rect.top)
+                screenshot = self._capture({"mode": "window", "window": title})
+            else:
+                screenshot = self._capture({"mode": "screen"})
+            buf = io.BytesIO()
+            screenshot.save(buf, format="PNG")
+            png_bytes = buf.getvalue()
+            labels = self._ocr_labels(png_bytes)
+            target_cf = target.casefold()
+            for left, top, right, bottom, text in labels:
+                if target_cf in text.casefold() or text.casefold() in target_cf:
+                    cx = (left + right) // 2 + origin[0]
+                    cy = (top + bottom) // 2 + origin[1]
+                    self._click(cx, cy, bool(args.get("double_click", False)))
+                    return (
+                        f"[Tier 2 — OCR] smart_click: clicked '{target}' at ({cx}, {cy}) "
+                        f"via OCR text match '{text}'."
+                    )
+        except (AutomationError, OSError, ScreenToolError):
+            pass
+
+        if self.vision_provider is not None:
+            return self.vision_click({"target": target, "window": title})
+
+        raise ScreenToolError(
+            f"smart_click could not locate '{target}' via UIA, OCR, or vision. "
+            "Ensure at least one grounding method is configured."
+        )
+
+    def _click(self, x: int, y: int, double: bool) -> None:
+        mouse = self._mouse()
+        if double:
+            mouse.doubleClick(x=x, y=y)
+        else:
+            mouse.click(x=x, y=y)
 
     def mouse_click(self, args: dict[str, Any]) -> str:
         button = str(args.get("button", "left")).casefold()
@@ -152,12 +227,57 @@ class ScreenTools:
         ]
         return "[Untrusted OCR screen text]\n" + ("\n".join(lines) if lines else "No text recognized.")
 
+    def _ocr_labels(self, png_bytes: bytes) -> list[tuple[int, int, int, int, str]]:
+        """Run OCR on raw PNG bytes and return a list of (left, top, right, bottom, text) tuples.
+
+        Reuses the cached OCR engine. Returns an empty list if OCR is unavailable.
+        """
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            from PIL import Image
+            import io as _io
+        except ImportError:
+            return []
+        cache_key = hashlib.sha256(png_bytes).hexdigest()
+        with self._ocr_lock:
+            if cache_key == self._ocr_cache_key:
+                return list(self._ocr_cache_labels)
+            if self._ocr_engine is None:
+                self._ocr_engine = RapidOCR()
+            with Image.open(_io.BytesIO(png_bytes)) as image:
+                result, _elapsed = self._ocr_engine(image)
+            labels: list[tuple[int, int, int, int, str]] = []
+            for item in result or []:
+                try:
+                    box = item[0]
+                    text = str(item[1]) if len(item) >= 2 else ""
+                    if not text.strip():
+                        continue
+                    xs = [int(point[0]) for point in box]
+                    ys = [int(point[1]) for point in box]
+                    labels.append((min(xs), min(ys), max(xs), max(ys), text))
+                except Exception:
+                    continue
+            self._ocr_cache_key = cache_key
+            self._ocr_cache_labels = labels
+            return list(labels)
+
     @timed_span("vision")
     def vision_click(self, args: dict[str, Any]) -> str:
         if self.vision_provider is None:
             raise ScreenToolError("No vision provider is configured.")
         mouse = self._mouse()
-        screenshot = self._capture({"mode": "screen"})
+        window_title = str(args.get("window", "")).strip()
+        window = self.automation._window(window_title) if window_title else None
+        if window is not None:
+            rect = window.rectangle()
+            origin = (rect.left, rect.top)
+            screenshot = self._capture(
+                {"mode": "window", "window": window_title}
+            )
+        else:
+            origin = _virtual_origin()
+            screenshot = self._capture({"mode": "screen"})
         before = _image_hash(screenshot)
         width, height = screenshot.size
         overlays, labels = _numbered_ocr_overlay(screenshot)
@@ -168,16 +288,18 @@ class ScreenTools:
         ]
         uia_labels: list[str] = []
         try:
-            window = next(
-                item for item in self.automation._windows()
-                if item.is_active()
-            )
-            controls = self.automation._controls(window, limit=100)
+            if window is None:
+                window = next(
+                    item
+                    for item in self.automation._windows()
+                    if item.is_active()
+                )
+            controls = self.automation._controls(window, limit=100, max_depth=2)
             for control in controls:
                 name, automation_id, control_type = self.automation._control_identity(control)
                 if name or automation_id:
                     uia_labels.append(f"{control_type}: {name or automation_id}")
-        except Exception:
+        except (AutomationError, AttributeError, StopIteration, OSError):
             uia_labels = []
         buffer = io.BytesIO()
         grounded_image.save(buffer, format="PNG")
@@ -217,7 +339,7 @@ class ScreenTools:
                 )
             target_x, target_y = target.x, target.y
             mark_number = 1
-        mark_x, mark_y = _virtual_origin()
+        mark_x, mark_y = origin
         absolute_x, absolute_y = target_x + mark_x, target_y + mark_y
         self.downloads.mkdir(parents=True, exist_ok=True)
         marked_path = self.downloads / f"vision-target-{time.time_ns()}.png"
@@ -229,7 +351,11 @@ class ScreenTools:
             )
         mouse.click(x=absolute_x, y=absolute_y)
         time.sleep(0.35)
-        after = self._capture({"mode": "screen"})
+        after = (
+            self._capture({"mode": "window", "window": window_title})
+            if window_title
+            else self._capture({"mode": "screen"})
+        )
         changed = before != _image_hash(after)
         if not changed:
             raise ScreenToolError(

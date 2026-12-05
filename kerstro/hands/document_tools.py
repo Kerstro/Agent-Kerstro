@@ -230,7 +230,7 @@ class DocumentTools:
             from winotify import Notification
         except ImportError as exc:
             raise DocumentToolError("Windows notifications need winotify.") from exc
-        toast = Notification(app_id="Kerstro Automatos 2.0", title=str(args.get("title", "Kerstro")), msg=str(args["message"]))
+        toast = Notification(app_id="Kerstro 2.0", title=str(args.get("title", "Kerstro")), msg=str(args["message"]))
         toast.show()
         return "Displayed a Windows notification."
 

@@ -23,6 +23,7 @@
 | `install_pip` | `shell` | `install_pip` | `system` |
 | `install_winget` | `shell` | `install_winget` | `system` |
 | `system_info` | `system` | `system_info` | `write` |
+| `integration_unavailable` | `system` | `integration_unavailable` | `read` |
 | `network_download` | `web` | `network_download` | `write` |
 | `http_request` | `web` | `http_request` | `write` |
 | `clipboard_read` | `system` | `clipboard_read` | `write` |

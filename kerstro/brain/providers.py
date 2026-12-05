@@ -29,19 +29,24 @@ _OLLAMA_SETTINGS: dict[str, Any] = {
     "keep_alive": "30m",
     "timeout_seconds": 300,
 }
-_DEFAULT_MODELS = {"gemini": "gemini-2.5-flash", "ollama": "llama3.2:3b"}
+_DEFAULT_MODELS = {
+    "gemini": "gemini-2.5-flash",
+    "ollama": "llama3.2:3b",
+    "groq": "openai/gpt-oss-20b",
+}
+SUPPORTED_PROVIDERS = tuple(_DEFAULT_MODELS)
 
 
 def configure_providers(provider_config: dict[str, Any]) -> None:
-    """Read [provider], [provider.gemini] and [provider.ollama] from config.toml."""
+    """Read provider defaults and overrides from config.toml."""
     primary = str(provider_config.get("name", "gemini"))
     models = dict(_DEFAULT_MODELS)
-    if provider_config.get("model"):
-        models[primary] = str(provider_config["model"])
-    for name in ("gemini", "ollama"):
+    for name in SUPPORTED_PROVIDERS:
         section = provider_config.get(name)
         if isinstance(section, dict) and section.get("model"):
             models[name] = str(section["model"])
+    if provider_config.get("model"):
+        models[primary] = str(provider_config["model"])
     _MODEL_OVERRIDES.clear()
     _MODEL_OVERRIDES.update(models)
     ollama = provider_config.get("ollama")
@@ -88,11 +93,151 @@ def stream_reply(
         yield from _stream_ollama(
             system, messages, model, temperature, ollama_base_url, tools
         )
+    elif provider == "groq":
+        yield from _stream_groq(system, messages, model, temperature, tools)
     else:
         raise ProviderError(
-            f"Unknown provider '{provider}'. Set provider.name to 'gemini' or 'ollama' in config.toml.",
+            f"Unknown provider '{provider}'. Choose Gemini, Ollama, or Groq in setup.",
             retryable=False,
         )
+
+
+def _stream_groq(
+    system: str,
+    messages: Sequence[Message],
+    model: str,
+    temperature: float,
+    tools: Sequence[ToolSpec],
+) -> Iterator[ProviderEvent]:
+    """Stream a Groq OpenAI-compatible response, including local tool calls."""
+    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not api_key:
+        raise ProviderError(
+            "GROQ_API_KEY is missing. Add a key from the Groq Console in setup or .env.",
+            retryable=False,
+        )
+    if len(api_key) < 20 or any(character.isspace() for character in api_key):
+        raise ProviderError("GROQ_API_KEY looks invalid. Check the key in .env.", retryable=False)
+
+    api_messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
+    for message in messages:
+        role = message.get("role", "user")
+        if role == "tool":
+            api_messages.append({
+                "role": "tool",
+                "tool_call_id": message.get("tool_call_id", ""),
+                "content": message.get("content", ""),
+            })
+        else:
+            api_tool_calls = []
+            for recorded_call in message.get("tool_calls", []):
+                function = dict(recorded_call.get("function", {}))
+                arguments = function.get("arguments", {})
+                if not isinstance(arguments, str):
+                    function["arguments"] = json.dumps(arguments, ensure_ascii=False)
+                api_tool_calls.append({**recorded_call, "function": function})
+            api_messages.append({
+                "role": role,
+                "content": message.get("content", "") or "",
+                **({"tool_calls": api_tool_calls} if api_tool_calls else {}),
+            })
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": api_messages,
+        "temperature": temperature,
+        "stream": True,
+    }
+    if tools:
+        payload["tools"] = [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.parameters,
+                },
+            }
+            for tool in tools
+        ]
+    request = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    calls: dict[int, dict[str, str]] = {}
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            for line in response:
+                if not line.startswith(b"data:"):
+                    continue
+                data_line = line[5:].strip()
+                if data_line == b"[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data_line)
+                except json.JSONDecodeError as exc:
+                    raise ProviderError("Groq returned an invalid stream response.") from exc
+                for choice in chunk.get("choices", []):
+                    delta = choice.get("delta", {})
+                    content = delta.get("content")
+                    if content:
+                        yield str(content)
+                    for item in delta.get("tool_calls", []):
+                        index = int(item.get("index", 0))
+                        call = calls.setdefault(index, {"id": "", "name": "", "arguments": ""})
+                        call["id"] += str(item.get("id", ""))
+                        function = item.get("function", {})
+                        call["name"] += str(function.get("name", ""))
+                        call["arguments"] += str(function.get("arguments", ""))
+        for call in calls.values():
+            try:
+                arguments = json.loads(call["arguments"] or "{}")
+            except json.JSONDecodeError as exc:
+                raise ProviderError("Groq returned invalid JSON for tool arguments.") from exc
+            if not isinstance(arguments, dict):
+                raise ProviderError("Groq returned tool arguments that were not an object.")
+            yield ToolCall(call["name"], arguments, call["id"])
+    except ProviderError:
+        raise
+    except urllib.error.HTTPError as exc:
+        if exc.code in {401, 403}:
+            detail = exc.read(1000).decode("utf-8", errors="replace")
+            try:
+                error = json.loads(detail).get("error", {})
+            except (json.JSONDecodeError, AttributeError):
+                error = {}
+            if not isinstance(error, dict):
+                error = {}
+            code = error.get("code") or error.get("type")
+            message = error.get("message")
+            code_text = (
+                " ".join(str(code).replace(api_key, "[redacted]").split())[:80]
+                if code
+                else ""
+            )
+            reason = str(message or code or "No additional error details were returned.")
+            reason = " ".join(reason.replace(api_key, "[redacted]").split())[:240]
+            if exc.code == 401:
+                guidance = "Verify that GROQ_API_KEY in .env is active and was copied correctly."
+            else:
+                guidance = "Check that the key and account have access to this model/API."
+            raise ProviderError(
+                f"Groq rejected the request (HTTP {exc.code}"
+                f"{f', {code_text}' if code_text else ''}): {reason} {guidance}",
+                retryable=False,
+            ) from exc
+        if exc.code == 429:
+            raise ProviderError("Groq's free-tier limit was reached. Wait before trying again.") from exc
+        detail = exc.read(1000).decode("utf-8", errors="replace")
+        raise ProviderError(f"Groq returned HTTP {exc.code}: {detail[:240]}") from exc
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        raise ProviderError("Could not connect to Groq. Check your internet connection.") from exc
+    except Exception as exc:
+        raise ProviderError(f"Groq response failed: {exc}") from exc
 
 
 def _stream_gemini(

@@ -1,15 +1,15 @@
-# Kerstro Automatos 2.0 — Architecture & Operations Guide
+# Kerstro 2.0 — Architecture & Operations Guide
 
 ## 1. Executive Summary & Design Philosophy
-Kerstro Automatos 2.0 is a Windows personal AI operator written in Python 3.11+. It bridges native Windows capabilities (UI Automation, PowerShell, Office COM) with multimodal perception and standard OS-operated browser controls.
+Kerstro 2.0 is a Windows personal AI operator written in Python 3.11+. It bridges native Windows capabilities (UI Automation, PowerShell, Office COM) with multimodal perception and standard OS-operated browser controls.
 
 ### Guiding Principles
-- **Unified Core**: Text chat, push-to-talk voice, scheduled tasks, and background work all route through `Agent.turn(text)`.
-- **Local-First & Offline Fallback**: Dual-provider LLM support: Gemini cloud API with automatic failover to local Ollama (`llama3.2:3b`, `qwen2.5:7b`).
+- **Unified Core**: Text chat, local wake-word voice (or configurable push-to-talk), scheduled tasks, and background work all route through `Agent.turn(text)`.
+- **Provider choice**: Use hosted Gemini or Groq APIs, or run a model locally with Ollama. Cloud providers need a key and internet; local models need Ollama and a model download.
 - **Prompt Injection Defense**: File contents, browser DOM, OCR text, and emails are strictly wrapped as untrusted data with instruction boundaries.
 - **Accessibility Tree Over Pixels**: Prefers UI Automation control discovery before falling back to screen vision/OCR.
 - **Bounded, Batched Work**: UIA snapshots are depth-limited and cached per turn; contiguous read-only calls can run concurrently while mutations remain ordered.
-- **Operational Transparency**: Click-through pulsing desktop edge overlay warns the operator during active automation.
+- **Operational Transparency**: The top-drop chat drawer accepts prompts and collapses to an animated orb while working; the click-through desktop edge overlay warns during active automation.
 
 ---
 
@@ -18,14 +18,14 @@ The system is divided into modular limbs under the `kerstro/` namespace:
 - **`kerstro.brain`**: `Agent` loop, provider adapters, contracts, task state persistence, specialist delegation.
 - **`kerstro.hands`**: `DesktopAutomation`, `BrowserTools`, `DocumentTools`, `SystemTools`, email adapters, and tool registry.
 - **`kerstro.eyes`**: `ScreenTools`, cascade UIA/OCR/vision `smart_click`, screen capture, local OCR, and multimodal vision.
-- **`kerstro.ears`**: Microphone capture and local `faster-whisper`, including energy-VAD barge-in during speech playback.
-- **`kerstro.mouth`**: Windows SAPI (`pyttsx3`) and ElevenLabs streaming audio output.
+- **`kerstro.ears`**: Local endpoint-based wake-word listening and `tiny.en` faster-whisper transcription, including energy-VAD barge-in during speech playback.
+- **`kerstro.mouth`**: Prewarmed local Windows SAPI and optional ElevenLabs streaming audio output.
 - **`kerstro.legs`**: Heartbeat proactive task scheduler, background daemon worker.
 - **`kerstro.skin` / `rails`**: Approval brokers, untrusted data sanitizer, audit logging (`kerstro_action_log.jsonl`).
 
 ---
 
-## 3. Tool Surface (94 Registered Tools in 13 Families)
+## 3. Tool Surface (95 Registered Tools in 13 Families)
 1. **`act` (20 tools)**: UI Automation & inputs (`click_control`, `type_text`, `press_keys`, `focus_window`, `mouse_click`, `run_ui_task`).
 2. **`see` (6 tools)**: Screen capture, on-device OCR (`screen_ocr`), vision grounding (`vision_click`), template matching (`template_find`).
 3. **`web` (12 tools)**: OS URL launches, visible browser-window navigation through keyboard/UIA/OCR, downloads, DuckDuckGo search, and HTTP fetch.
@@ -53,12 +53,7 @@ The system is divided into modular limbs under the `kerstro/` namespace:
 # Activate environment
 .\.venv\Scripts\Activate.ps1
 
-# Run text chat + PySide6 HUD
+# Run text and voice chat + desktop overlay
 .\.venv\Scripts\python.exe main.py
 
-# Run voice push-to-talk mode
-.\.venv\Scripts\python.exe voice_main.py
-
-# Run test suite
-.\.venv\Scripts\python.exe -m pytest
 ```

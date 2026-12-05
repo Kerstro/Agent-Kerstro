@@ -15,6 +15,22 @@ from typing import Any, Callable
 OVERLAY_WINDOW_TITLE = "KerstroOverlay"
 
 
+def _select_pyside_interpreter() -> tuple[str, bool]:
+    if getattr(sys, "frozen", False):
+        return sys.executable, True
+    if importlib.util.find_spec("PySide6") is not None:
+        return sys.executable, True
+
+    root = Path(__file__).resolve().parents[2]
+    virtualenv_python = root / ".venv" / "Scripts" / "python.exe"
+    pyside_package = (
+        virtualenv_python.parent.parent / "Lib" / "site-packages" / "PySide6"
+    )
+    if virtualenv_python.is_file() and pyside_package.is_dir():
+        return str(virtualenv_python), True
+    return sys.executable, False
+
+
 class ActivityIndicator:
     def __init__(
         self,
@@ -30,8 +46,9 @@ class ActivityIndicator:
         self._enabled = self._configured_enabled
         self._config = settings
         self._process_factory = process_factory or subprocess.Popen
+        self._interpreter, self._pyside_available = _select_pyside_interpreter()
         self._dependency_available = dependency_available or (
-            lambda: importlib.util.find_spec("PySide6") is not None
+            lambda: self._pyside_available
         )
         self._logger = logger or logging.getLogger(__name__)
         self._ping_interval = max(0.05, ping_interval)
@@ -155,7 +172,7 @@ class ActivityIndicator:
                 return False
             self._process = None
         overlay_script = Path(__file__).with_name("kerstro_overlay.py")
-        command = [sys.executable, "-u", str(overlay_script)]
+        command = [self._interpreter, "-u", str(overlay_script)]
         for key in (
             "color",
             "thickness_px",

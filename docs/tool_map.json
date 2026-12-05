@@ -522,6 +522,34 @@
       "legacy_param_mapping": {}
     },
     {
+      "name": "integration_unavailable",
+      "description": "No-op gate for external integrations without a configured Kerstro connector; reports that no action was performed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "integration": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operation": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "integration",
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      "safe_to_run": true,
+      "family": "system",
+      "risk": "read",
+      "dispatcher": "system",
+      "action": "integration_unavailable",
+      "legacy_param_mapping": {}
+    },
+    {
       "name": "network_download",
       "description": "Download a URL to a destination file.",
       "parameters": {

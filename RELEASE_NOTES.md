@@ -1,24 +1,39 @@
-# Preparing a Kerstro download
+# Kerstro 2.0 — development status
 
-Keep the full repository as the developer workspace. A public app download
-should be a separate release artifact containing the launcher, `kerstro/`,
-`frontend/`, `config.toml`, the README, and either a packaged build or the
-installer and runtime dependencies. Keep `tests/`, `bench/`, `evals/`, internal
-architecture reports, build/refactor logs, and `.git/` in the developer
-repository; users do not need them to run the app.
+## Current development state
 
-For a first release, publish a signed Windows installer or portable ZIP built
-from a clean release branch. A ZIP with `main.py` alone is not an installable
-app: users also need Python, dependencies, and optionally Ollama. The simplest
-user experience is a Windows installer that bundles the app runtime, offers an
-optional Ollama install/model download, and creates a Start Menu shortcut.
-Publish the SHA-256 checksum, version, supported Windows versions, and clear
-microphone/network permission notes beside the download. Do not include `.env`,
-memory, action logs, task state, OAuth credentials/tokens, browser profiles, or
-the developer's downloaded models.
+- Removed app artwork, icon assets, and Windows installer/build packaging from
+  the working tree while development continues. Revisit these items during
+  shipping preparation.
+- Kept the visible-on-launch dashboard and first-run provider setup in source.
+- Added Groq's OpenAI-compatible API as a hosted free-tier option. It needs an
+  internet connection, a provider account, and the user's API key. Gemini and
+  local Ollama remain available.
+- Replaced current-checkout product branding in code, docs, logs, generated
+  guides, and filenames. Existing Git history was not rewritten.
 
-The lightweight dependency split is `requirements-minimal.txt` for chat and
-Windows text-to-speech, `requirements-voice.txt` for optional microphone input
-and local transcription, and `requirements.txt` for the full developer feature
-set. Build releases from a clean checkout so local state and development files
-cannot leak into the artifact.
+## Revisit when preparing a release
+
+- Obtain a trusted code-signing certificate and sign the installer and
+  uninstaller; this build is unsigned. Then verify signatures on the final
+  files.
+- Install on clean Windows 10 and 11 accounts. Check first launch, provider
+  setup, app shortcut, upgrade, preservation of user settings, and uninstall.
+- Confirm hosted-provider requests and tool calls with a test key. Test the
+  local Ollama path on supported hardware. Test voice input/output and desktop
+  actions on the target Windows versions.
+- Confirm the overlay is visibly rendered on supported displays, stays
+  click-through, shuts down with its watchdog, and behaves correctly during
+  screen capture. A previous live controller check passed; visible rendering
+  still needs confirmation.
+- Decide whether the 142 MB download and roughly 490 MB installed footprint
+  are acceptable. Consider a smaller core installer with optional voice/OCR
+  downloads if not.
+- Restore an automated release gate outside the installer, or document a full
+  manual acceptance run. The unit tests, evaluation harness, and benchmarks
+  were removed from this checkout; there is no automated regression suite.
+- Create a release, publish supported Windows versions and release notes, and
+  provide a SHA-256 checksum for distributed files.
+- Rebuild from a clean checkout and review the dependency license notices.
+  Keep credentials, local memory, action logs, OAuth data, and browser profiles
+  out of the installer and public release.

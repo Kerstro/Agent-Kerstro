@@ -1,4 +1,4 @@
-"""Generate comprehensive PDF and Markdown documentation for Kerstro Automatos 2.0."""
+"""Generate comprehensive PDF and Markdown documentation for Kerstro 2.0."""
 
 import os
 import subprocess
@@ -13,7 +13,7 @@ HTML_CONTENT = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Kerstro Automatos 2.0 — Architecture & Operations Guide</title>
+<title>Kerstro 2.0 — Architecture & Operations Guide</title>
 <style>
   @page {
     size: A4;
@@ -222,29 +222,29 @@ HTML_CONTENT = """<!DOCTYPE html>
 
 <div class="cover">
   <div class="badge">Architecture & System Specification</div>
-  <h1>Kerstro Automatos 2.0</h1>
+  <h1>Kerstro 2.0</h1>
   <div class="subtitle">Complete Technical Guide and Operational Manual for the Windows Personal AI Operator</div>
   <div class="meta-grid">
     <div class="meta-item"><strong>Platform</strong>Windows 10 / 11</div>
     <div class="meta-item"><strong>Language</strong>Python 3.11 - 3.13</div>
-    <div class="meta-item"><strong>Tool Surface</strong>94 Tools (13 Families)</div>
-    <div class="meta-item"><strong>Test Suite</strong>126 Tests Passing</div>
+    <div class="meta-item"><strong>Tool Surface</strong>95 Tools (13 Families)</div>
+    <div class="meta-item"><strong>Dependencies</strong>Single requirements file</div>
   </div>
 </div>
 
 <h2>1. Executive Summary & Design Philosophy</h2>
 <p>
-  <strong>Kerstro Automatos 2.0</strong> is a desktop computer agent engineered for reliable execution on Microsoft Windows. Kerstro bridges native Windows capabilities (UI Automation, PowerShell, Office COM) with multimodal perception and standard OS-operated browser controls.
+  <strong>Kerstro 2.0</strong> is a desktop computer agent engineered for reliable execution on Microsoft Windows. Kerstro bridges native Windows capabilities (UI Automation, PowerShell, Office COM) with multimodal perception and standard OS-operated browser controls.
 </p>
 <p>
   The design follows five core principles:
 </p>
 <ul>
-  <li><strong>Shared Brain Core:</strong> Whether invoked via typed terminal chat, floating glassmorphism GUI, push-to-talk voice input, or background heartbeats, all commands route through a unified <code>Agent.turn(text)</code> pipeline.</li>
-  <li><strong>Local-First & Offline Fallback:</strong> Supports cloud reasoning via Google Gemini AI Studio while maintaining a zero-latency, private local fallback via <strong>Ollama</strong> (e.g. <code>llama3.2:3b</code> or <code>qwen2.5:7b</code>).</li>
+  <li><strong>Shared Brain Core:</strong> Whether invoked via typed chat drawer, local wake-word voice, configurable push-to-talk, or background heartbeats, all commands route through a unified <code>Agent.turn(text)</code> pipeline.</li>
+  <li><strong>Provider choice:</strong> Choose hosted Gemini or Groq APIs, or run a model locally with Ollama. Hosted providers need a user's API key and internet access; local models need an Ollama install and a model download.</li>
   <li><strong>Strict Untrusted Data Isolation:</strong> Web pages, emails, clipboard dumps, tool stdout, and OCR transcriptions are strictly treated as untrusted reference data, stripped of instruction authority to defeat prompt-injection vectors.</li>
   <li><strong>Grounding Before Guessing:</strong> Actions prioritize structured Accessibility (UIA) tree elements over blind pixel clicks. When vision is necessary, it coordinates multimodal grounding with on-device OCR and template matching.</li>
-  <li><strong>Visual Control Transparency:</strong> During active automation, an animated screen-edge indicator (overlay) warns the operator, automatically withdrawing if watchdog pings lapse.</li>
+  <li><strong>Visual Control Transparency:</strong> The top-drop chat drawer collapses to an animated orb while working; an animated screen-edge indicator warns during active automation.</li>
 </ul>
 
 <div class="callout">
@@ -272,7 +272,7 @@ HTML_CONTENT = """<!DOCTYPE html>
   </div>
   <div class="card">
     <h4>👂 The Ears & 👄 The Mouth (Audio Pipeline)</h4>
-    <p><code>kerstro/ears/</code> transcribes on-device with <code>faster-whisper</code>; energy VAD monitors during TTS for natural barge-in. <code>kerstro/mouth/</code> provides Windows or ElevenLabs speech.</p>
+    <p><code>kerstro/ears/</code> detects a local wake phrase after endpointing and transcribes with the smaller <code>tiny.en</code> faster-whisper model; energy VAD monitors during TTS for natural barge-in. <code>kerstro/mouth/</code> prewarms local Windows SAPI or uses optional ElevenLabs speech.</p>
   </div>
   <div class="card">
     <h4>🦵 The Legs (Proactivity & Heartbeat)</h4>
@@ -286,9 +286,9 @@ HTML_CONTENT = """<!DOCTYPE html>
 
 <div class="page-break"></div>
 
-<h2>3. Tool Registry: 94 Tools Across 13 Families</h2>
+<h2>3. Tool Registry: 95 Tools Across 13 Families</h2>
 <p>
-  Kerstro features an expansive suite of 94 capability tools categorized into 13 discrete families. Registered tools support both a full <strong>flat surface</strong> and a compact <strong>dispatch surface</strong>.
+  Kerstro features an expansive suite of 95 capability tools categorized into 13 discrete families. Registered tools support both a full <strong>flat surface</strong> and a compact <strong>dispatch surface</strong>.
 </p>
 
 <table>
@@ -375,7 +375,7 @@ HTML_CONTENT = """<!DOCTYPE html>
     <p>A floating, frameless desktop chat interface centered at 50% screen width. Built with translucent acrylic panels, gradient borders, and live streaming response bubbles. Connects over standard JSON lines IPC without spawning unbound file associations.</p>
   </div>
   <div class="card">
-    <h4>Screen Control Indicator (Overlay)</h4>
+    <h4>Activity Indicator (Overlay)</h4>
     <p>A non-intrusive, click-through edge border rendered with hardware acceleration. Displays an animated LiDAR sweep and glow when computer-control tools are active. Automatically terminates if the parent engine becomes unresponsive.</p>
   </div>
 </div>
@@ -387,18 +387,12 @@ cd "C:\\Users\\ADMIN\\Downloads\\PROGRAMMING\\Copilots trllion"
 .\\.venv\\Scripts\\Activate.ps1
 python -m pip install -r requirements.txt
 
-# 2. Launch Text Chat (Starts Console + PySide6 HUD)
-.\\.venv\\Scripts\\python.exe main.py
-
-# 3. Launch Push-to-Talk Voice Mode (Hold Right-Ctrl to talk)
-.\\.venv\\Scripts\\python.exe voice_main.py
-
-# 4. Execute Full Verification Test Suite
-.\\.venv\\Scripts\\python.exe -m pytest -q</code></pre>
+# 2. Launch text + voice chat; switch voice mode in the window
+.\\.venv\\Scripts\\python.exe main.py</code></pre>
 
 <div class="callout callout-warn">
   <div class="callout-title">Security & Credential Hygiene</div>
-  Store all API keys exclusively inside <code>.env</code> (never commit to version control). Gemini requires <code>GOOGLE_API_KEY</code>. Optional voice uses <code>ELEVENLABS_API_KEY</code>. For zero cloud transmission, toggle <code>provider.name = "ollama"</code> in <code>config.toml</code>.
+  Store all API keys exclusively inside <code>.env</code> (never commit to version control). Gemini requires <code>GOOGLE_API_KEY</code>; Groq requires <code>GROQ_API_KEY</code>. Optional voice uses <code>ELEVENLABS_API_KEY</code>. For local inference, choose Ollama in <code>config.toml</code>.
 </div>
 
 </body>
@@ -406,8 +400,8 @@ python -m pip install -r requirements.txt
 """
 
 def generate_docs():
-    html_path = DOCS_DIR / "Kerstro_Automatos_2.0_Guide.html"
-    pdf_path = DOCS_DIR / "Kerstro_Automatos_2.0_Guide.pdf"
+    html_path = DOCS_DIR / "Kerstro_2.0_Guide.html"
+    pdf_path = DOCS_DIR / "Kerstro_2.0_Guide.pdf"
     md_path = DOCS_DIR / "agent_architecture_functional_report.md"
 
     # Write HTML
@@ -441,14 +435,14 @@ def generate_docs():
         print("No headless Chrome/Edge executable found for PDF generation.")
 
     # Write Markdown architecture report
-    md_content = """# Kerstro Automatos 2.0 — Architecture & Operations Guide
+    md_content = """# Kerstro 2.0 — Architecture & Operations Guide
 
 ## 1. Executive Summary & Design Philosophy
-Kerstro Automatos 2.0 is a Windows personal AI operator written in Python 3.11+. It bridges native Windows capabilities (UI Automation, PowerShell, Office COM) with multimodal perception and standard OS-operated browser controls.
+Kerstro 2.0 is a Windows personal AI operator written in Python 3.11+. It bridges native Windows capabilities (UI Automation, PowerShell, Office COM) with multimodal perception and standard OS-operated browser controls.
 
 ### Guiding Principles
-- **Unified Core**: Text chat, push-to-talk voice, scheduled tasks, and background work all route through `Agent.turn(text)`.
-- **Local-First & Offline Fallback**: Dual-provider LLM support: Gemini cloud API with automatic failover to local Ollama (`llama3.2:3b`, `qwen2.5:7b`).
+- **Unified Core**: Text chat, local wake-word voice (or configurable push-to-talk), scheduled tasks, and background work all route through `Agent.turn(text)`.
+- **Provider choice**: Use hosted Gemini or Groq APIs, or run a model locally with Ollama. Cloud providers need a key and internet; local models need Ollama and a model download.
 - **Prompt Injection Defense**: File contents, browser DOM, OCR text, and emails are strictly wrapped as untrusted data with instruction boundaries.
 - **Accessibility Tree Over Pixels**: Prefers UI Automation control discovery before falling back to screen vision/OCR.
 - **Bounded, Batched Work**: UIA snapshots are depth-limited and cached per turn; contiguous read-only calls can run concurrently while mutations remain ordered.
@@ -461,14 +455,14 @@ The system is divided into modular limbs under the `kerstro/` namespace:
 - **`kerstro.brain`**: `Agent` loop, provider adapters, contracts, task state persistence, specialist delegation.
 - **`kerstro.hands`**: `DesktopAutomation`, `BrowserTools`, `DocumentTools`, `SystemTools`, email adapters, and tool registry.
 - **`kerstro.eyes`**: `ScreenTools`, cascade UIA/OCR/vision `smart_click`, screen capture, local OCR, and multimodal vision.
-- **`kerstro.ears`**: Microphone capture and local `faster-whisper`, including energy-VAD barge-in during speech playback.
-- **`kerstro.mouth`**: Windows SAPI (`pyttsx3`) and ElevenLabs streaming audio output.
+- **`kerstro.ears`**: Local endpoint-based wake-word listening and `tiny.en` faster-whisper transcription, including energy-VAD barge-in during speech playback.
+- **`kerstro.mouth`**: Prewarmed local Windows SAPI and optional ElevenLabs streaming audio output.
 - **`kerstro.legs`**: Heartbeat proactive task scheduler, background daemon worker.
 - **`kerstro.skin` / `rails`**: Approval brokers, untrusted data sanitizer, audit logging (`kerstro_action_log.jsonl`).
 
 ---
 
-## 3. Tool Surface (94 Registered Tools in 13 Families)
+## 3. Tool Surface (95 Registered Tools in 13 Families)
 1. **`act` (20 tools)**: UI Automation & inputs (`click_control`, `type_text`, `press_keys`, `focus_window`, `mouse_click`, `run_ui_task`).
 2. **`see` (6 tools)**: Screen capture, on-device OCR (`screen_ocr`), vision grounding (`vision_click`), template matching (`template_find`).
 3. **`web` (12 tools)**: OS URL launches, visible browser-window navigation through keyboard/UIA/OCR, downloads, DuckDuckGo search, and HTTP fetch.
@@ -496,14 +490,9 @@ The system is divided into modular limbs under the `kerstro/` namespace:
 # Activate environment
 .\\.venv\\Scripts\\Activate.ps1
 
-# Run text chat + PySide6 HUD
+# Run text and voice chat + desktop overlay; switch voice modes in the window
 .\\.venv\\Scripts\\python.exe main.py
 
-# Run voice push-to-talk mode
-.\\.venv\\Scripts\\python.exe voice_main.py
-
-# Run test suite
-.\\.venv\\Scripts\\python.exe -m pytest
 ```
 """
     md_path.write_text(md_content, encoding="utf-8")

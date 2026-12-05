@@ -1,4 +1,4 @@
-"""Text-to-speech adapters; Windows voices are the default free backend."""
+"""Text-to-speech adapters; Windows SAPI is the default local backend."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import json
 import os
 import queue
 import threading
-import time
 import urllib.error
 import urllib.request
 from typing import Any, Callable
@@ -21,8 +20,6 @@ class SpeechError(Exception):
 class _SpeechRequest:
     def __init__(self, text: str) -> None:
         self.text = text
-        self.started_at = time.perf_counter()
-        self.first_word_ms: float | None = None
         self.completed = threading.Event()
         self.error: SpeechError | None = None
 
@@ -54,6 +51,23 @@ class SpeechOutput:
         self._windows_ready = threading.Event()
         self._windows_start_error: SpeechError | None = None
         self._windows_call_lock = threading.Lock()
+
+    def prewarm(self) -> None:
+        """Initialize the local speech engine before the first reply."""
+        if self.provider not in {"windows", "elevenlabs"}:
+            return
+
+        def warm() -> None:
+            try:
+                self._ensure_windows_worker()
+            except SpeechError as exc:
+                self.on_notice(str(exc))
+
+        threading.Thread(
+            target=warm,
+            name="kerstro-speech-prewarm",
+            daemon=True,
+        ).start()
 
     @timed_span("speech_output")
     def speak_sentence(self, text: str) -> None:
@@ -133,31 +147,18 @@ class SpeechOutput:
 
     def _windows_speech_loop(self) -> None:
         active_request: _SpeechRequest | None = None
-
-        def on_started_word(_name: str, _location: int, _length: int) -> None:
-            request = active_request
-            if request is None or request.first_word_ms is not None:
-                return
-            request.first_word_ms = (
-                time.perf_counter() - request.started_at
-            ) * 1000
-            if self._performance_trace is not None:
-                self._performance_trace.record(
-                    "speech_output",
-                    request.first_word_ms,
-                    operation="first_word",
-                )
-
+        pythoncom: Any = None
         try:
-            import pyttsx3
+            import pythoncom
+            from win32com.client import Dispatch
 
-            engine = pyttsx3.init()
-            engine.startLoop(False)
-            engine.connect("started-word", on_started_word)
+            pythoncom.CoInitialize()
+            engine = Dispatch("SAPI.SpVoice")
+            engine.Rate = 1
             self._engine = engine
         except Exception as exc:
             self._windows_start_error = SpeechError(
-                f"Windows speech voices could not be initialized: {exc}"
+                f"Windows SAPI speech could not be initialized: {exc}"
             )
             self._windows_ready.set()
             return
@@ -169,7 +170,7 @@ class SpeechOutput:
             while not close_requested or active_request is not None:
                 try:
                     command, request, acknowledged = self._windows_queue.get(
-                        timeout=0.01
+                        timeout=0.05
                     )
                 except queue.Empty:
                     command, request, acknowledged = "", None, None
@@ -183,19 +184,19 @@ class SpeechOutput:
                     else:
                         try:
                             active_request = request
-                            engine.say(request.text)
+                            engine.Speak(request.text, 1)
                         except Exception as exc:
                             active_request = None
                             request.error = SpeechError(
-                                f"Windows speech failed: {exc}"
+                                f"Windows SAPI speech failed: {exc}"
                             )
                             request.completed.set()
                 elif command == "stop":
                     try:
-                        engine.stop()
+                        engine.Speak("", 3)
                     except Exception as exc:
                         self._windows_start_error = SpeechError(
-                            f"Windows speech could not be interrupted: {exc}"
+                            f"Windows SAPI speech could not be interrupted: {exc}"
                         )
                         if active_request:
                             active_request.error = self._windows_start_error
@@ -206,10 +207,10 @@ class SpeechOutput:
                 elif command == "close":
                     close_requested = True
                     try:
-                        engine.stop()
+                        engine.Speak("", 3)
                     except Exception as exc:
                         self._windows_start_error = SpeechError(
-                            f"Windows speech could not stop during shutdown: {exc}"
+                            f"Windows SAPI speech could not stop during shutdown: {exc}"
                         )
                     if active_request:
                         active_request.error = SpeechError(
@@ -221,31 +222,26 @@ class SpeechOutput:
                         acknowledged.set()
 
                 try:
-                    engine.iterate()
-                    if active_request is not None and not engine.isBusy():
+                    if active_request is not None and engine.WaitUntilDone(20):
                         active_request.completed.set()
                         active_request = None
                 except Exception as exc:
                     if active_request:
                         active_request.error = SpeechError(
-                            f"Windows speech failed: {exc}"
+                            f"Windows SAPI speech failed: {exc}"
                         )
                         active_request.completed.set()
                         active_request = None
                     if not close_requested:
                         self._windows_start_error = SpeechError(
-                            f"Windows speech event loop failed: {exc}"
+                            f"Windows SAPI event loop failed: {exc}"
                         )
                         self._fail_queued_windows_requests(self._windows_start_error)
                         return
-            try:
-                engine.endLoop()
-            except Exception as exc:
-                self._windows_start_error = SpeechError(
-                    f"Windows speech could not close cleanly: {exc}"
-                )
         finally:
             self._engine = None
+            if pythoncom is not None:
+                pythoncom.CoUninitialize()
 
     def _fail_queued_windows_requests(self, error: SpeechError) -> None:
         while True:

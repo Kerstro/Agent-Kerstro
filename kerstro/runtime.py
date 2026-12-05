@@ -1,4 +1,4 @@
-"""Console runtime shared by the text and push-to-talk entry points."""
+"""Console runtime shared by the text and voice entry points."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from kerstro.hands.email_access import (
     create_email_provider,
 )
 from kerstro.legs.heartbeat import Heartbeat, HeartbeatError
-from kerstro.brain.providers import ProviderError, stream_reply
+from kerstro.brain.providers import ProviderError, SUPPORTED_PROVIDERS, stream_reply
 from kerstro.legs.planning_tools import PlanningTools
 from kerstro.performance import PerformanceTrace, timed_span
 from kerstro.skin.rails import ApprovalBroker, ApprovalRequest
@@ -41,7 +41,11 @@ from kerstro.hands.system_tools import SystemTools
 from kerstro.mouth.voice import VoiceController, VoiceError
 from kerstro.eyes.vision import create_vision_provider
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = (
+    Path(sys.executable).resolve().parent
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent.parent
+)
 LEGACY_STATE_FILES = {
     ".trillion-heartbeat.json": ".kerstro-heartbeat.json",
     ".trillion-email-recipient-cap.json": ".kerstro-email-recipient-cap.json",
@@ -366,8 +370,13 @@ class Runtime:
             on_error=lambda message: self.events.put(("fatal", message)),
         )
         self.speech: SpeechOutput | None = None
-        self.voice: Any = None
+        self.voice: VoiceController | None = None
         self.voice_allowed = enable_voice and self.config.get("voice", {}).get("enabled", True)
+        self.voice_mode = (
+            "wake"
+            if bool(self.config.get("voice", {}).get("wake_word_enabled", False))
+            else "push_to_talk"
+        )
         self._stop_listener: Any = None
         if self.performance_trace is not None:
             self.performance_trace.record(
@@ -384,8 +393,9 @@ class Runtime:
         for section in ("agent", "provider", "generation", "paths", "heartbeat"):
             if section not in config:
                 raise ValueError(f"config.toml is missing the [{section}] section.")
-        if config["provider"].get("name") not in {"gemini", "ollama"}:
-            raise ValueError("provider.name must be 'gemini' or 'ollama'.")
+        if config["provider"].get("name") not in SUPPORTED_PROVIDERS:
+            choices = ", ".join(SUPPORTED_PROVIDERS)
+            raise ValueError(f"provider.name must be one of: {choices}.")
         if not str(config["provider"].get("model", "")).strip():
             raise ValueError("provider.model must be set in config.toml.")
         from kerstro.brain.providers import configure_providers
@@ -434,6 +444,7 @@ class Runtime:
                     "web_fetch",
                     "system_info",
                 }
+        specialist_tool_names.add("integration_unavailable")
         specialist = Agent(
             name=f"{self.config['agent']['name']} {specialty} specialist",
             personality=self.config["agent"]["personality"],
@@ -482,7 +493,16 @@ class Runtime:
         )
         self._start_stop_hotkey()
         self._start_frontend()
-        self._send_frontend_event("voice_state", False)
+        self._send_frontend_event(
+            "provider_state",
+            {
+                "name": self.config["provider"]["name"],
+                "model": self.config["provider"]["model"],
+            },
+        )
+        self._send_frontend_event(
+            "voice_state", {"enabled": False, "mode": self.voice_mode}
+        )
         self.heartbeat.start()
         input_thread = threading.Thread(
             target=self._read_input, name="kerstro-console-input", daemon=True
@@ -515,33 +535,65 @@ class Runtime:
                     self._last_activity = time.monotonic()
                     running = self._handle_input(payload)
                 elif event == "frontend_voice_toggle":
-                    if not self.voice_allowed:
-                        self._send_frontend_event("voice_state", False)
-                    else:
-                        try:
-                            if payload:
-                                if self.voice is None:
-                                    tts_config = self.config.get("tts", {})
-                                    self.speech = SpeechOutput(
-                                        provider=tts_config.get("provider", "windows"),
-                                        performance_trace=self.performance_trace,
-                                    )
-                                    self.voice = VoiceController(
-                                        events=self.events,
-                                        agent_cancel=self.agent.cancel,
-                                        speech=self.speech,
-                                        voice_config=self.config["voice"],
-                                        performance_trace=self.performance_trace,
-                                    )
-                                self.voice.start()
-                            else:
-                                if self.voice is not None:
-                                    self.voice.deactivate()
-                            self._send_frontend_event("voice_state", bool(payload))
-                            self.events.put(("status", "Voice mode enabled. Hold right Ctrl to talk." if payload else "Voice mode disabled."))
-                        except (ImportError, OSError, ValueError, SpeechError, VoiceError) as exc:
-                            self._send_frontend_event("voice_state", False)
-                            self.events.put(("voice_error", f"Could not change voice mode: {exc}"))
+                    enabled = bool(payload.get("enabled")) if isinstance(payload, dict) else bool(payload)
+                    requested_mode = payload.get("mode") if isinstance(payload, dict) else None
+                    try:
+                        if requested_mode is not None:
+                            if requested_mode not in {"wake", "push_to_talk"}:
+                                raise ValueError("Unsupported voice input mode.")
+                            self.voice_mode = requested_mode
+                            if self.voice is not None:
+                                self.voice.set_mode(self.voice_mode)
+                        if enabled and self.voice_allowed:
+                            if self.voice is None:
+                                tts_config = self.config.get("tts", {})
+                                self.speech = SpeechOutput(
+                                    provider=tts_config.get("provider", "windows"),
+                                    on_notice=lambda message: self.events.put(
+                                        ("notice", message)
+                                    ),
+                                    performance_trace=self.performance_trace,
+                                )
+                                voice_config = dict(self.config["voice"])
+                                voice_config["wake_word_enabled"] = (
+                                    self.voice_mode == "wake"
+                                )
+                                self.voice = VoiceController(
+                                    events=self.events,
+                                    agent_cancel=self.agent.cancel,
+                                    speech=self.speech,
+                                    voice_config=voice_config,
+                                    performance_trace=self.performance_trace,
+                                )
+                            self.voice.start()
+                        elif self.voice is not None:
+                            self.voice.deactivate()
+                        voice_enabled = enabled and self.voice_allowed
+                        voice_state = {
+                            "enabled": voice_enabled,
+                            "mode": self.voice_mode,
+                        }
+                        self._send_frontend_event("voice_state", voice_state)
+                        if voice_enabled:
+                            if self.voice is None:
+                                raise VoiceError("Voice mode did not initialize.")
+                            status = (
+                                f"Voice mode enabled. Say '{self.voice.wake_word_phrase}' "
+                                "to talk; audio stays local."
+                                if self.voice_mode == "wake"
+                                else "Voice mode enabled. Hold the configured talk key to speak."
+                            )
+                        elif enabled:
+                            status = "Voice mode is unavailable in the current configuration."
+                        else:
+                            status = "Voice mode disabled."
+                        self.events.put(("status", status))
+                    except (ImportError, OSError, ValueError, SpeechError, VoiceError) as exc:
+                        self._send_frontend_event(
+                            "voice_state",
+                            {"enabled": False, "mode": self.voice_mode},
+                        )
+                        self.events.put(("voice_error", f"Could not change voice mode: {exc}"))
                 elif event == "frontend_closed":
                     self._close_frontend()
                     running = False
@@ -610,14 +662,20 @@ class Runtime:
         settings = self.config.get("frontend", {})
         if not bool(settings.get("enabled", True)):
             return
-        script = ROOT / "frontend" / "desktop_app.py"
+        command = (
+            [sys.executable, "--desktop"]
+            if getattr(sys, "frozen", False)
+            else [_frontend_interpreter(ROOT), "-u", str(ROOT / "frontend" / "desktop_app.py")]
+        )
         try:
             process = subprocess.Popen(
-                [_frontend_interpreter(ROOT), "-u", str(script)],
+                command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=None,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 bufsize=1,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
@@ -647,7 +705,15 @@ class Runtime:
                 elif message_type == "closed":
                     self.events.put(("frontend_closed", None))
                 elif message_type == "voice_toggle":
-                    self.events.put(("frontend_voice_toggle", bool(message.get("enabled"))))
+                    self.events.put(
+                        (
+                            "frontend_voice_toggle",
+                            {
+                                "enabled": bool(message.get("enabled")),
+                                "mode": message.get("mode"),
+                            },
+                        )
+                    )
                 elif message_type == "error":
                     self.events.put(("status", str(message.get("message", "Floating UI failed."))))
         finally:
@@ -656,7 +722,19 @@ class Runtime:
                 self.events.put(("status", "Floating UI exited."))
 
     def _send_frontend_event(self, event: str, payload: Any) -> None:
-        if event not in {"turn_started", "chunk", "turn_done", "status", "notice", "fatal", "voice_error", "voice_state"}:
+        if event not in {
+            "transcript",
+            "turn_started",
+            "chunk",
+            "turn_done",
+            "status",
+            "notice",
+            "fatal",
+            "voice_error",
+            "voice_state",
+            "voice_activity",
+            "provider_state",
+        }:
             return
         process = self._frontend_process
         if process is None or process.stdin is None:
@@ -666,7 +744,7 @@ class Runtime:
             payload = {"source": source, "text": chunk}
         elif hasattr(payload, "request_id"):
             payload = {"request_id": payload.request_id}
-        elif payload is None or isinstance(payload, (str, int, float, bool)):
+        elif payload is None or isinstance(payload, (str, int, float, bool, dict)):
             pass
         else:
             payload = str(payload)
@@ -769,19 +847,19 @@ class Runtime:
                 print("Usage: /overlay on | /overlay off | /overlay test")
             elif parts[1] == "on":
                 self.activity_indicator.set_enabled(True)
-                print("Control indicator enabled.")
+                print("Activity indicator enabled.")
             elif parts[1] == "off":
                 self.activity_indicator.set_enabled(False)
-                print("Control indicator disabled.")
+                print("Activity indicator disabled.")
             elif not self.activity_indicator.enabled:
-                print("Control indicator is disabled; use /overlay on first.")
+                print("Activity indicator is disabled; use /overlay on first.")
             else:
                 self.activity_indicator.test(3.0)
-                print("Control indicator test started for 3 seconds.")
+                print("Activity indicator test started for 3 seconds.")
             return True
         if lowered == "/status":
             print(
-                f"Kerstro Automatos 2.0 | provider={self.config['provider']['name']} "
+                f"Kerstro 2.0 | provider={self.config['provider']['name']} "
                 f"model={self.config['provider']['model']} | "
                 f"owner_mode={self.owner_mode} | "
                 f"heartbeat={'paused' if self.heartbeat.paused else ('enabled' if self.heartbeat.enabled else 'disabled')} | "

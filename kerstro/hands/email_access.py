@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from kerstro.brain.contracts import ProviderEvent
-from kerstro.brain.providers import ProviderError, stream_reply
+from kerstro.brain.providers import ProviderError, SUPPORTED_PROVIDERS, stream_reply
 from kerstro.skin.rails import contains_embedded_instructions
 
 
@@ -895,8 +895,9 @@ class EmailAssistant:
         max_results: int = 10,
         owner_mode: bool = False,
     ) -> None:
-        if summary_provider not in {"ollama", "gemini"}:
-            raise ValueError("privacy.summarize_with must be 'ollama' or 'gemini'.")
+        if summary_provider not in SUPPORTED_PROVIDERS:
+            choices = ", ".join(SUPPORTED_PROVIDERS)
+            raise ValueError(f"privacy.summarize_with must be one of: {choices}.")
         if max_results < 0 or (not owner_mode and not 1 <= max_results <= 50):
             raise ValueError("Gmail result limit must be between 1 and 50.")
         self.provider = provider

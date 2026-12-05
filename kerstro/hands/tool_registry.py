@@ -244,6 +244,7 @@ class ToolRegistry:
             self._summarize_csv,
             safe_to_run=False,
         )
+
         self._register(
             "add_memory_fact",
             "Store one concise plain-statement preference, fact, or decision in durable memory.",
@@ -286,6 +287,7 @@ class ToolRegistry:
         self._register_chat_tools()
         self._register_email_tools()
         self._register_email_write_tools()
+        self._register_unavailable_integration_gate()
         if self.tool_surface == "dispatch":
             self._build_dispatch_surface()
         unknown_confirmations = (
@@ -712,6 +714,36 @@ class ToolRegistry:
             return self.email_composer.send_draft(args)
 
         return run
+
+    def _register_unavailable_integration_gate(self) -> None:
+        self._register(
+            "integration_unavailable",
+            "A no-op capability gate for a requested external integration that has no configured Kerstro connector. "
+            "Use only after checking that no available tool or supported visible-app workflow can do the task. "
+            "This tool never contacts the integration or performs the requested operation; it returns an explicit unavailable error.",
+            {
+                "type": "object",
+                "properties": {
+                    "integration": {"type": "string", "minLength": 1},
+                    "operation": {"type": "string", "minLength": 1},
+                },
+                "required": ["integration", "operation"],
+                "additionalProperties": False,
+            },
+            self._integration_unavailable,
+            risk="read",
+        )
+
+    @staticmethod
+    def _integration_unavailable(arguments: dict[str, Any]) -> str:
+        integration = str(arguments.get("integration", "")).strip()
+        operation = str(arguments.get("operation", "")).strip()
+        if not integration or not operation:
+            raise ToolError("An integration name and requested operation are required.")
+        raise ToolError(
+            f"No configured Kerstro connector is available for '{integration}'. "
+            f"'{operation}' was not performed. Explain the limitation; do not claim or guess a result."
+        )
 
     def _register(
         self,

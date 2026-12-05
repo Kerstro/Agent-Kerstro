@@ -26,7 +26,7 @@ def run_setup(root: Path) -> bool:
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
     dialog = QDialog()
-    dialog.setWindowTitle("Welcome to Kerstro")
+    dialog.setWindowTitle("Welcome to Kerstro 2.0")
     dialog.setMinimumWidth(500)
     dialog.setStyleSheet("""
         QDialog { background: #101722; color: #e7edf5; }
@@ -44,11 +44,11 @@ def run_setup(root: Path) -> bool:
     layout = QVBoxLayout(dialog)
     layout.setContentsMargins(28, 25, 28, 25)
     layout.setSpacing(17)
-    title = QLabel("Set up Kerstro")
+    title = QLabel("Set up Kerstro 2.0")
     title.setStyleSheet("font-size: 24px; font-weight: 700; color: #f4f7fa")
     layout.addWidget(title)
     intro = QLabel(
-        "Choose an AI provider to get started. You can change these settings later."
+        "Choose an AI provider to get started. You can edit provider settings later."
     )
     intro.setWordWrap(True)
     layout.addWidget(intro)
@@ -56,24 +56,37 @@ def run_setup(root: Path) -> bool:
     provider = QComboBox()
     provider.addItem("Ollama (local, free)", "ollama")
     provider.addItem("Gemini (Google AI Studio)", "gemini")
-    model = QLineEdit("llama3.2:3b")
-    provider.currentIndexChanged.connect(
-        lambda index: model.setText(
-            "llama3.2:3b" if provider.itemData(index) == "ollama" else "gemini-2.5-flash"
-        )
-        if model.text().strip() in {"llama3.2:3b", "gemini-2.5-flash"}
-        else None
-    )
+    provider.addItem("Groq (hosted free tier)", "groq")
+    provider.setCurrentIndex(1)
+    defaults = {
+        "ollama": ("llama3.2:3b", "Optional; Ollama runs on this PC"),
+        "gemini": ("gemini-3.1-flash-lite", "Paste your Google AI Studio key"),
+        "groq": ("openai/gpt-oss-20b", "Paste your Groq API key"),
+    }
+    model = QLineEdit(defaults["gemini"][0])
     key = QLineEdit()
     key.setEchoMode(QLineEdit.EchoMode.Password)
-    key.setPlaceholderText("Optional; only needed for Gemini")
+    key.setPlaceholderText(defaults["gemini"][1])
+    key_label = QLabel("Gemini API key")
+
+    def update_provider(index: int) -> None:
+        selected = str(provider.itemData(index))
+        if model.text().strip() in {value[0] for value in defaults.values()}:
+            model.setText(defaults[selected][0])
+        key.setPlaceholderText(defaults[selected][1])
+        key.setEnabled(selected != "ollama")
+        key_label.setText({"ollama": "Provider key", "gemini": "Gemini API key", "groq": "Groq API key"}[selected])
+
+    provider.currentIndexChanged.connect(update_provider)
+    update_provider(provider.currentIndex())
     form.addRow("AI provider", provider)
     form.addRow("Model", model)
-    form.addRow("Gemini API key", key)
+    form.addRow(key_label, key)
     layout.addLayout(form)
     note = QLabel(
-        "Windows voices are included at no cost. For local AI, install Ollama and "
-        "download the selected model before starting."
+        "Gemini is selected by default and needs an internet connection and your Google AI Studio key. "
+        "Groq also offers a hosted API tier. Ollama runs locally after you install it and download a model. "
+        "Cloud providers receive the prompts you send to them."
     )
     note.setWordWrap(True)
     note.setStyleSheet("color: #93a5b9; font-size: 12px")
@@ -85,20 +98,20 @@ def run_setup(root: Path) -> bool:
         return False
 
     selected = str(provider.currentData())
-    model_name = model.text().strip() or (
-        "llama3.2:3b" if selected == "ollama" else "gemini-2.5-flash"
-    )
+    model_name = model.text().strip() or defaults[selected][0]
     config_path = root / "config.toml"
     config = config_path.read_text(encoding="utf-8")
-    config = re.sub(r'(?m)^name = "(?:gemini|ollama)"$', f'name = "{selected}"', config, count=1)
+    config = re.sub(r'(?m)^name = "(?:gemini|ollama|groq)"$', f'name = "{selected}"', config, count=1)
     config = re.sub(r'(?m)^model = "[^"]*"$', f'model = "{model_name}"', config, count=1)
     config = re.sub(r'(?m)^provider = "(?:windows|elevenlabs)"$', 'provider = "windows"', config, count=1)
+    config = re.sub(r'(?m)^fallback_provider = "[^"]*"$', f'fallback_provider = "{selected}"', config, count=1)
     config_path.write_text(config, encoding="utf-8")
     if key.text().strip():
         env_path = root / ".env"
         lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
-        lines = [line for line in lines if not line.startswith("GOOGLE_API_KEY=")]
-        lines.append("GOOGLE_API_KEY=" + key.text().strip())
+        env_name = "GOOGLE_API_KEY" if selected == "gemini" else "GROQ_API_KEY"
+        lines = [line for line in lines if not line.startswith(env_name + "=")]
+        lines.append(env_name + "=" + key.text().strip())
         env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     (root / ".kerstro-setup-complete").touch()
     return True

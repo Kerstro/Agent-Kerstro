@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
+
+import tomlkit
+
+from kerstro.credentials import store_api_key
 
 
 def run_setup(root: Path) -> bool:
@@ -17,6 +20,7 @@ def run_setup(root: Path) -> bool:
             QFormLayout,
             QLabel,
             QLineEdit,
+            QMessageBox,
             QPushButton,
             QVBoxLayout,
         )
@@ -24,7 +28,7 @@ def run_setup(root: Path) -> bool:
         print("Install dependencies with: python -m pip install -r requirements.txt")
         return False
 
-    app = QApplication.instance() or QApplication(sys.argv[:1])
+    _app = QApplication.instance() or QApplication(sys.argv[:1])
     dialog = QDialog()
     dialog.setWindowTitle("Welcome to Kerstro 2.0")
     dialog.setMinimumWidth(500)
@@ -53,31 +57,44 @@ def run_setup(root: Path) -> bool:
     intro.setWordWrap(True)
     layout.addWidget(intro)
     form = QFormLayout()
+    config_path = root / "config.toml"
+    config = tomlkit.parse(config_path.read_text(encoding="utf-8"))
+    provider_config = config["provider"]
     provider = QComboBox()
     provider.addItem("Ollama (local, free)", "ollama")
     provider.addItem("Gemini (Google AI Studio)", "gemini")
     provider.addItem("Groq (hosted free tier)", "groq")
     provider.setCurrentIndex(1)
-    defaults = {
-        "ollama": ("llama3.2:3b", "Optional; Ollama runs on this PC"),
-        "gemini": ("gemini-3.1-flash-lite", "Paste your Google AI Studio key"),
-        "groq": ("openai/gpt-oss-20b", "Paste your Groq API key"),
+    key_placeholders = {
+        "ollama": "Optional; Ollama runs on this PC",
+        "gemini": "Paste your Google AI Studio key",
+        "groq": "Paste your Groq API key",
     }
-    model = QLineEdit(defaults["gemini"][0])
+    configured_models = {
+        name: str(provider_config.get(name, {}).get("model", ""))
+        for name in ("ollama", "gemini", "groq")
+    }
+    configured_models[str(provider_config.get("name", ""))] = str(
+        provider_config.get("model", "")
+    )
+    model = QLineEdit(str(provider_config.get("model", "")))
     key = QLineEdit()
     key.setEchoMode(QLineEdit.EchoMode.Password)
-    key.setPlaceholderText(defaults["gemini"][1])
+    key.setPlaceholderText(key_placeholders["gemini"])
     key_label = QLabel("Gemini API key")
 
     def update_provider(index: int) -> None:
         selected = str(provider.itemData(index))
-        if model.text().strip() in {value[0] for value in defaults.values()}:
-            model.setText(defaults[selected][0])
-        key.setPlaceholderText(defaults[selected][1])
+        if model.text().strip() in set(configured_models.values()):
+            model.setText(configured_models[selected])
+        key.setPlaceholderText(key_placeholders[selected])
         key.setEnabled(selected != "ollama")
         key_label.setText({"ollama": "Provider key", "gemini": "Gemini API key", "groq": "Groq API key"}[selected])
 
     provider.currentIndexChanged.connect(update_provider)
+    current_provider_index = provider.findData(provider_config.get("name"))
+    if current_provider_index >= 0:
+        provider.setCurrentIndex(current_provider_index)
     update_provider(provider.currentIndex())
     form.addRow("AI provider", provider)
     form.addRow("Model", model)
@@ -98,20 +115,23 @@ def run_setup(root: Path) -> bool:
         return False
 
     selected = str(provider.currentData())
-    model_name = model.text().strip() or defaults[selected][0]
-    config_path = root / "config.toml"
-    config = config_path.read_text(encoding="utf-8")
-    config = re.sub(r'(?m)^name = "(?:gemini|ollama|groq)"$', f'name = "{selected}"', config, count=1)
-    config = re.sub(r'(?m)^model = "[^"]*"$', f'model = "{model_name}"', config, count=1)
-    config = re.sub(r'(?m)^provider = "(?:windows|elevenlabs)"$', 'provider = "windows"', config, count=1)
-    config = re.sub(r'(?m)^fallback_provider = "[^"]*"$', f'fallback_provider = "{selected}"', config, count=1)
-    config_path.write_text(config, encoding="utf-8")
-    if key.text().strip():
-        env_path = root / ".env"
-        lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
-        env_name = "GOOGLE_API_KEY" if selected == "gemini" else "GROQ_API_KEY"
-        lines = [line for line in lines if not line.startswith(env_name + "=")]
-        lines.append(env_name + "=" + key.text().strip())
-        env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    model_name = model.text().strip() or configured_models[selected]
+    if not model_name:
+        QMessageBox.critical(dialog, "Model required", "Choose a model configured for this provider.")
+        return False
+    env_name = {"gemini": "GOOGLE_API_KEY", "groq": "GROQ_API_KEY"}.get(selected)
+    if env_name and key.text().strip():
+        try:
+            store_api_key(env_name, key.text().strip())
+        except (OSError, RuntimeError) as exc:
+            QMessageBox.critical(dialog, "Could not save API key", str(exc))
+            return False
+
+    provider_config["name"] = selected
+    provider_config["model"] = model_name
+    reasoning = config.setdefault("reasoning", tomlkit.table())
+    if reasoning.get("fallback_provider") == selected:
+        reasoning["fallback_provider"] = ""
+    config_path.write_text(tomlkit.dumps(config), encoding="utf-8")
     (root / ".kerstro-setup-complete").touch()
     return True

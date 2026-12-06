@@ -261,9 +261,8 @@ class DocumentTools:
         try:
             import cv2
             import mss
-            import numpy as np
         except ImportError as exc:
-            raise DocumentToolError("Screen recording needs opencv-python, mss, and numpy.") from exc
+            raise DocumentToolError("Screen recording needs opencv-python and mss.") from exc
         self.downloads.mkdir(parents=True, exist_ok=True)
         path = Path(args.get("path") or self.downloads / f"recording-{time.time_ns()}.mp4").expanduser().resolve()
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -2,19 +2,12 @@
 
 import argparse
 import base64
-import os
 from pathlib import Path
-import sys
 
 from kerstro.runtime import Runtime, run
 
 
 def main(argv: list[str] | None = None) -> None:
-    if getattr(sys, "frozen", False):
-        if sys.stdout is None:
-            sys.stdout = open(os.devnull, "w", encoding="utf-8")
-        if sys.stderr is None:
-            sys.stderr = open(os.devnull, "w", encoding="utf-8")
     parser = argparse.ArgumentParser(description="Start Kerstro chat and voice.")
     parser.add_argument("--prompt-b64", default="")
     parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)

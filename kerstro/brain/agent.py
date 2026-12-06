@@ -50,7 +50,7 @@ class Agent:
         max_tool_rounds: int = 0,
         confirmation_required_tools: set[str] | None = None,
         notice: Callable[[str], None] | None = None,
-        fallback_provider: str | None = "ollama",
+        fallback_provider: str | None = None,
         provider_retries: int = 0,
         retry_backoff_seconds: tuple[float, ...] = (),
         context_char_budget: int = 80000,

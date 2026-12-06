@@ -9,7 +9,7 @@ Kerstro 2.0 is a Windows personal AI operator written in Python 3.11+. It bridge
 - **Prompt Injection Defense**: File contents, browser DOM, OCR text, and emails are strictly wrapped as untrusted data with instruction boundaries.
 - **Accessibility Tree Over Pixels**: Prefers UI Automation control discovery before falling back to screen vision/OCR.
 - **Bounded, Batched Work**: UIA snapshots are depth-limited and cached per turn; contiguous read-only calls can run concurrently while mutations remain ordered.
-- **Operational Transparency**: The top-drop chat drawer accepts prompts and collapses to an animated orb while working; the click-through desktop edge overlay warns during active automation.
+- **Operational Transparency**: Click-through pulsing desktop edge overlay warns the operator during active automation.
 
 ---
 
@@ -18,7 +18,7 @@ The system is divided into modular limbs under the `kerstro/` namespace:
 - **`kerstro.brain`**: `Agent` loop, provider adapters, contracts, task state persistence, specialist delegation.
 - **`kerstro.hands`**: `DesktopAutomation`, `BrowserTools`, `DocumentTools`, `SystemTools`, email adapters, and tool registry.
 - **`kerstro.eyes`**: `ScreenTools`, cascade UIA/OCR/vision `smart_click`, screen capture, local OCR, and multimodal vision.
-- **`kerstro.ears`**: Local endpoint-based wake-word listening and `tiny.en` faster-whisper transcription, including energy-VAD barge-in during speech playback.
+- **`kerstro.ears`**: Local endpoint-based wake-word listening and configured faster-whisper transcription, including energy-VAD barge-in during speech playback.
 - **`kerstro.mouth`**: Prewarmed local Windows SAPI and optional ElevenLabs streaming audio output.
 - **`kerstro.legs`**: Heartbeat proactive task scheduler, background daemon worker.
 - **`kerstro.skin` / `rails`**: Approval brokers, untrusted data sanitizer, audit logging (`kerstro_action_log.jsonl`).
@@ -53,7 +53,7 @@ The system is divided into modular limbs under the `kerstro/` namespace:
 # Activate environment
 .\.venv\Scripts\Activate.ps1
 
-# Run text and voice chat + desktop overlay
+# Run text and voice chat + desktop overlay; switch voice modes in the window
 .\.venv\Scripts\python.exe main.py
 
 ```

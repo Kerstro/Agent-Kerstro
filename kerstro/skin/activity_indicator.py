@@ -16,8 +16,6 @@ OVERLAY_WINDOW_TITLE = "KerstroOverlay"
 
 
 def _select_pyside_interpreter() -> tuple[str, bool]:
-    if getattr(sys, "frozen", False):
-        return sys.executable, True
     if importlib.util.find_spec("PySide6") is not None:
         return sys.executable, True
 

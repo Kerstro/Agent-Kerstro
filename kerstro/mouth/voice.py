@@ -10,7 +10,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
-from kerstro.mouth.speech import SentenceSpeaker, SpeechError, SpeechOutput
+from kerstro.mouth.speech import SpeechError, SpeechOutput
 from kerstro.ears.transcription import Transcriber, TranscriptionError
 from kerstro.performance import timed_span
 
@@ -68,7 +68,7 @@ class VoiceController:
         self._push_to_talk_label = (
             "right Ctrl" if self.key_name == "RIGHT_CTRL" else "F8"
         )
-        self.model_name = str(voice_config.get("stt_model", "tiny.en"))
+        self.model_name = str(voice_config["stt_model"])
         self.device = str(voice_config.get("stt_device", "cpu"))
         self.compute_type = str(voice_config.get("stt_compute_type", "int8"))
         self.beam_size = max(1, int(voice_config.get("stt_beam_size", 1)))

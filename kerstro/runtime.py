@@ -41,11 +41,7 @@ from kerstro.hands.system_tools import SystemTools
 from kerstro.mouth.voice import VoiceController, VoiceError
 from kerstro.eyes.vision import create_vision_provider
 
-ROOT = (
-    Path(sys.executable).resolve().parent
-    if getattr(sys, "frozen", False)
-    else Path(__file__).resolve().parent.parent
-)
+ROOT = Path(__file__).resolve().parent.parent
 LEGACY_STATE_FILES = {
     ".trillion-heartbeat.json": ".kerstro-heartbeat.json",
     ".trillion-email-recipient-cap.json": ".kerstro-email-recipient-cap.json",
@@ -114,6 +110,11 @@ class Runtime:
         }
         _migrate_legacy_state(ROOT)
         load_env(ROOT / ".env")
+        threading.Thread(
+            target=self._report_gemini_models,
+            name="kerstro-gemini-model-check",
+            daemon=True,
+        ).start()
         owner_config = self.config.get("owner_mode", {})
         self.owner_mode = bool(owner_config.get("enabled", True)) and not bool(owner_config.get("safety_mode", False))
         paths = self.config["paths"]
@@ -211,7 +212,7 @@ class Runtime:
         email_assistant = EmailAssistant(
             provider=create_email_provider(privacy_config, root=ROOT),
             summary_provider=str(privacy_config.get("summarize_with", "ollama")),
-            summary_model=str(privacy_config.get("summary_model", "llama3.2")),
+            summary_model=str(privacy_config["summary_model"]),
             ollama_base_url=str(self.config["provider"]["ollama"]["base_url"]),
             max_results=int(privacy_config.get("max_results", 10)),
             owner_mode=self.owner_mode,
@@ -316,7 +317,7 @@ class Runtime:
             ),
             notice=lambda text: self.events.put(("notice", text)),
             fallback_provider=str(
-                self.config.get("reasoning", {}).get("fallback_provider", "ollama")
+                self.config.get("reasoning", {}).get("fallback_provider", "")
             ),
             provider_retries=int(
                 self.config.get("reasoning", {}).get("provider_retries", 3)
@@ -406,6 +407,50 @@ class Runtime:
             raise ValueError("generation.max_tool_rounds cannot be negative.")
         return config
 
+    def _report_gemini_models(self) -> None:
+        privacy = self.config.get("privacy", {})
+        configured: set[str] = set()
+        if self.config["provider"]["name"] == "gemini":
+            configured.add(str(self.config["provider"]["model"]).strip())
+        if privacy.get("summarize_with") == "gemini":
+            configured.add(str(privacy.get("summary_model", "")).strip())
+        if privacy.get("vision_provider") == "gemini":
+            configured.add(str(privacy.get("vision_model", "")).strip())
+        configured.discard("")
+        if not configured:
+            return
+
+        from kerstro.brain.providers import _google_api_key
+
+        try:
+            api_key = _google_api_key()
+            from google import genai
+
+            client = genai.Client(api_key=api_key)
+            models = client.models.list()
+            available = {
+                str(model.name).removeprefix("models/")
+                for model in models
+                if model.name
+                and (
+                    not model.supported_actions
+                    or "generateContent" in model.supported_actions
+                )
+            }
+        except Exception as exc:
+            print(
+                "[Kerstro warning] Could not check Gemini model availability: "
+                f"{exc}"
+            )
+            return
+
+        print("[Kerstro] Available Gemini models: " + ", ".join(sorted(available)))
+        for model in sorted(configured - available):
+            print(
+                f"[Kerstro warning] Configured Gemini model '{model}' is not "
+                "available to this API key. Check config.toml and model access."
+            )
+
     def _run_specialist(
         self, specialty: str, goal: str, cancel_event: threading.Event
     ) -> str:
@@ -456,7 +501,7 @@ class Runtime:
             tools=self.tools.subset(specialist_tool_names),
             owner_mode=self.owner_mode,
             fallback_provider=str(
-                self.config.get("reasoning", {}).get("fallback_provider", "ollama")
+                self.config.get("reasoning", {}).get("fallback_provider", "")
             ),
             provider_retries=int(
                 self.config.get("reasoning", {}).get("provider_retries", 3)
@@ -549,6 +594,7 @@ class Runtime:
                                 tts_config = self.config.get("tts", {})
                                 self.speech = SpeechOutput(
                                     provider=tts_config.get("provider", "windows"),
+                                    elevenlabs_model=str(tts_config["elevenlabs_model"]),
                                     on_notice=lambda message: self.events.put(
                                         ("notice", message)
                                     ),
@@ -662,11 +708,11 @@ class Runtime:
         settings = self.config.get("frontend", {})
         if not bool(settings.get("enabled", True)):
             return
-        command = (
-            [sys.executable, "--desktop"]
-            if getattr(sys, "frozen", False)
-            else [_frontend_interpreter(ROOT), "-u", str(ROOT / "frontend" / "desktop_app.py")]
-        )
+        command = [
+            _frontend_interpreter(ROOT),
+            "-u",
+            str(ROOT / "frontend" / "desktop_app.py"),
+        ]
         try:
             process = subprocess.Popen(
                 command,

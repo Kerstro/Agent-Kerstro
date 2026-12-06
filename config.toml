@@ -26,8 +26,8 @@ base_url = "https://api.groq.com/openai/v1"
 
 [provider.ollama]
 base_url = "http://127.0.0.1:11434"
-# Used when Ollama is the fallback (or the main provider). Pick one that supports
-# tools: "llama3.2:3b" (about 2 GB) for modest laptops, "qwen2.5:7b" if you have 16 GB RAM.
+# Used when Ollama is the fallback (or the main provider); choose a model
+# compatible with the available system memory and tool calling.
 model = "llama3.2:3b"
 num_ctx = 16384        # context window; the tool list alone needs several thousand tokens
 keep_alive = "30m"     # keep the model loaded between requests
@@ -94,7 +94,6 @@ provider_retries = 3
 retry_backoff_seconds = [1, 3, 7]
 max_no_progress_repeats = 3
 fallback_provider = ""
-plan_strategy_order = ["api_cli_files", "keyboard", "windows_uia", "browser", "vision"]
 
 [automation]
 chat_apps = ["WhatsApp", "Telegram", "Slack", "Discord"]
@@ -107,10 +106,10 @@ imap_fallback = true
 # Email content goes only to this summary model; summaries never get tools.
 # Supports "gemini", "ollama", or "groq"; this setting is independent of [provider].
 summarize_with = "gemini"
-summary_model = "gemini-2.5-flash-lite"
+summary_model = "gemini-3.1-flash-lite"
 # Screenshot vision currently supports only "gemini" or "ollama".
 vision_provider = "gemini"
-vision_model = "gemini-2.5-flash"
+vision_model = "gemini-3.1-flash-lite"
 oauth_client_file = "gmail_oauth_client.json"
 token_file = "gmail_token.json"
 compose_token_file = "gmail_compose_token.json"
@@ -121,16 +120,12 @@ gmail_scopes = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.g
 [system]
 default_shell = "powershell"
 allow_background_processes = true
-network_timeout_seconds = 60
 
 [browser]
 enabled = true
 default_browser = "system"
 
 [screen]
-ocr_provider = "rapidocr"
-vision_enabled = true
-template_dir = "templates"
 human_like_delay_ms = 0
 
 [planning]

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
 import urllib.error
 import urllib.request
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 from kerstro.brain.contracts import Message, ProviderEvent, ToolCall, ToolSpec
+from kerstro.credentials import read_api_key
 
 
 class ProviderError(Exception):
@@ -29,18 +29,13 @@ _OLLAMA_SETTINGS: dict[str, Any] = {
     "keep_alive": "30m",
     "timeout_seconds": 300,
 }
-_DEFAULT_MODELS = {
-    "gemini": "gemini-2.5-flash",
-    "ollama": "llama3.2:3b",
-    "groq": "openai/gpt-oss-20b",
-}
-SUPPORTED_PROVIDERS = tuple(_DEFAULT_MODELS)
+SUPPORTED_PROVIDERS = ("gemini", "ollama", "groq")
 
 
 def configure_providers(provider_config: dict[str, Any]) -> None:
     """Read provider defaults and overrides from config.toml."""
     primary = str(provider_config.get("name", "gemini"))
-    models = dict(_DEFAULT_MODELS)
+    models: dict[str, str] = {}
     for name in SUPPORTED_PROVIDERS:
         section = provider_config.get(name)
         if isinstance(section, dict) and section.get("model"):
@@ -57,10 +52,10 @@ def configure_providers(provider_config: dict[str, Any]) -> None:
 
 
 def _google_api_key() -> str:
-    key = os.environ.get("GOOGLE_API_KEY", "").strip()
+    key = read_api_key("GOOGLE_API_KEY")
     if not key:
         raise ProviderError(
-            "GOOGLE_API_KEY is missing. Add your Google AI Studio key to .env.",
+            "GOOGLE_API_KEY is missing. Add it in first-run setup or to .env.",
             retryable=False,
         )
     # Google issues keys in more than one format (older ones start with "AIza",
@@ -69,7 +64,7 @@ def _google_api_key() -> str:
     if len(key) < 20 or any(character.isspace() for character in key):
         raise ProviderError(
             "GOOGLE_API_KEY looks malformed (too short, or it contains spaces or "
-            "a comment). Put the key alone on one line in .env, with no quotes.",
+            "a comment). Check the saved key in setup or .env.",
             retryable=False,
         )
     return key
@@ -110,14 +105,14 @@ def _stream_groq(
     tools: Sequence[ToolSpec],
 ) -> Iterator[ProviderEvent]:
     """Stream a Groq OpenAI-compatible response, including local tool calls."""
-    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+    api_key = read_api_key("GROQ_API_KEY")
     if not api_key:
         raise ProviderError(
-            "GROQ_API_KEY is missing. Add a key from the Groq Console in setup or .env.",
+            "GROQ_API_KEY is missing. Add it in first-run setup or .env.",
             retryable=False,
         )
     if len(api_key) < 20 or any(character.isspace() for character in api_key):
-        raise ProviderError("GROQ_API_KEY looks invalid. Check the key in .env.", retryable=False)
+        raise ProviderError("GROQ_API_KEY looks invalid. Check the saved key in setup or .env.", retryable=False)
 
     api_messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
     for message in messages:
@@ -222,7 +217,7 @@ def _stream_groq(
             reason = str(message or code or "No additional error details were returned.")
             reason = " ".join(reason.replace(api_key, "[redacted]").split())[:240]
             if exc.code == 401:
-                guidance = "Verify that GROQ_API_KEY in .env is active and was copied correctly."
+                guidance = "Verify that the saved GROQ_API_KEY is active and was copied correctly."
             else:
                 guidance = "Check that the key and account have access to this model/API."
             raise ProviderError(

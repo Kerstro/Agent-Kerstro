@@ -1,8 +1,6 @@
 """Generate comprehensive PDF and Markdown documentation for Kerstro 2.0."""
 
-import os
 import subprocess
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -272,7 +270,7 @@ HTML_CONTENT = """<!DOCTYPE html>
   </div>
   <div class="card">
     <h4>👂 The Ears & 👄 The Mouth (Audio Pipeline)</h4>
-    <p><code>kerstro/ears/</code> detects a local wake phrase after endpointing and transcribes with the smaller <code>tiny.en</code> faster-whisper model; energy VAD monitors during TTS for natural barge-in. <code>kerstro/mouth/</code> prewarms local Windows SAPI or uses optional ElevenLabs speech.</p>
+    <p><code>kerstro/ears/</code> detects a local wake phrase after endpointing and transcribes with the configured faster-whisper model; energy VAD monitors during TTS for natural barge-in. <code>kerstro/mouth/</code> prewarms local Windows SAPI or uses optional ElevenLabs speech.</p>
   </div>
   <div class="card">
     <h4>🦵 The Legs (Proactivity & Heartbeat)</h4>
@@ -382,8 +380,8 @@ HTML_CONTENT = """<!DOCTYPE html>
 
 <h2>5. Configuration and Deployment Quick-Start</h2>
 
-<pre><code># 1. Environment Activation & Dependencies
-cd "C:\\Users\\ADMIN\\Downloads\\PROGRAMMING\\Copilots trllion"
+<pre><code># Run from the Kerstro project directory
+# 1. Environment Activation & Dependencies
 .\\.venv\\Scripts\\Activate.ps1
 python -m pip install -r requirements.txt
 
@@ -392,7 +390,7 @@ python -m pip install -r requirements.txt
 
 <div class="callout callout-warn">
   <div class="callout-title">Security & Credential Hygiene</div>
-  Store all API keys exclusively inside <code>.env</code> (never commit to version control). Gemini requires <code>GOOGLE_API_KEY</code>; Groq requires <code>GROQ_API_KEY</code>. Optional voice uses <code>ELEVENLABS_API_KEY</code>. For local inference, choose Ollama in <code>config.toml</code>.
+  Store hosted-provider API keys in the current Windows user's Credential Manager. Existing <code>GOOGLE_API_KEY</code> and <code>GROQ_API_KEY</code> values in <code>.env</code> remain a fallback. Optional voice uses <code>ELEVENLABS_API_KEY</code>. For local inference, choose Ollama in <code>config.toml</code>.
 </div>
 
 </body>
@@ -455,7 +453,7 @@ The system is divided into modular limbs under the `kerstro/` namespace:
 - **`kerstro.brain`**: `Agent` loop, provider adapters, contracts, task state persistence, specialist delegation.
 - **`kerstro.hands`**: `DesktopAutomation`, `BrowserTools`, `DocumentTools`, `SystemTools`, email adapters, and tool registry.
 - **`kerstro.eyes`**: `ScreenTools`, cascade UIA/OCR/vision `smart_click`, screen capture, local OCR, and multimodal vision.
-- **`kerstro.ears`**: Local endpoint-based wake-word listening and `tiny.en` faster-whisper transcription, including energy-VAD barge-in during speech playback.
+- **`kerstro.ears`**: Local endpoint-based wake-word listening and configured faster-whisper transcription, including energy-VAD barge-in during speech playback.
 - **`kerstro.mouth`**: Prewarmed local Windows SAPI and optional ElevenLabs streaming audio output.
 - **`kerstro.legs`**: Heartbeat proactive task scheduler, background daemon worker.
 - **`kerstro.skin` / `rails`**: Approval brokers, untrusted data sanitizer, audit logging (`kerstro_action_log.jsonl`).

@@ -13,7 +13,7 @@ class Transcriber:
     def __init__(
         self,
         *,
-        model_name: str = "tiny.en",
+        model_name: str,
         device: str = "cpu",
         compute_type: str = "int8",
         beam_size: int = 1,

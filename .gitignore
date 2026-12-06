@@ -24,7 +24,3 @@ browser_profile/
 app_playbooks/
 skills/
 downloads/
-build/
-dist/
-*.spec-work/
-*.spec

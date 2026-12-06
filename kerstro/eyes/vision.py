@@ -122,17 +122,10 @@ class GeminiVisionProvider:
                     config=generation_config,
                 )
             except Exception as exc:
-                message = str(exc).casefold()
-                if not any(
-                    marker in message
-                    for marker in ("model", "not found", "unsupported", "vision")
-                ):
-                    raise
-                response = client.models.generate_content(
-                    model="gemini-2.5-flash",
-                    contents=contents,
-                    config=generation_config,
-                )
+                raise VisionProviderError(
+                    f"Gemini vision request failed for configured model "
+                    f"'{self.model}': {exc}. Check privacy.vision_model and model access."
+                ) from exc
             return _parse_target(str(response.text or ""), width=width, height=height)
         except VisionProviderError:
             raise
@@ -182,9 +175,9 @@ class OllamaVisionProvider:
 
 def create_vision_provider(config: dict[str, Any], *, ollama_base_url: str) -> VisionProvider:
     name = str(config.get("vision_provider", "gemini")).casefold()
-    model = str(config.get("vision_model", "gemini-2.5-flash")).strip()
+    model = str(config.get("vision_model", "")).strip()
     if not model:
-        model = "gemini-2.5-flash"
+        raise ValueError("privacy.vision_model must be set in config.toml.")
     if name == "gemini":
         return GeminiVisionProvider(model=model)
     if name == "ollama":

@@ -22,22 +22,23 @@ document, and optional voice capabilities. Microphone, transcription, and
 other optional features still require their local hardware or service setup.
 
 On first launch, Kerstro opens a setup window with Gemini, Ollama, and Groq.
-Gemini with `gemini-3.1-flash-lite` is preselected; get a key from
+Gemini is preselected; get a key from
 [Google AI Studio](https://aistudio.google.com/apikey). Groq is also available
 from the [Groq Console](https://console.groq.com/keys). Free hosted tiers have
 usage limits, and prompts are sent to the selected provider.
 Ollama runs locally after installing it and downloading a model. The setup
-window saves your chosen key locally in `.env`. Speech uses the
-installed Windows voices by default, with no paid voice account.
+window saves hosted-provider keys in the current Windows user's Credential
+Manager. Speech uses the installed Windows voices by default, with no paid
+voice account.
 
-Put credentials only in `.env`; do not commit or share it. For Gemini, set
-`GOOGLE_API_KEY` to a key copied from Google AI Studio (AI Studio keys normally
-begin with `AIza`). Kerstro validates that the value looks like an AI Studio
-key before sending a request; it never prints the key. For Groq, set
-`GROQ_API_KEY` in `.env`, then set `provider.name = "groq"` in `config.toml`;
-the default Groq model is `openai/gpt-oss-20b`. Email summaries have their
-own `privacy.summarize_with` and `privacy.summary_model` settings; Groq is
-supported there too. Screenshot vision currently supports Gemini or Ollama.
+Keep credentials private and do not commit or share them. Existing
+`GOOGLE_API_KEY` and `GROQ_API_KEY` entries in `.env` remain supported as a
+fallback for existing setups. Provider, summary, and vision models are
+configured in `config.toml`; at startup Kerstro lists Gemini models available
+to the configured key and warns when a configured Gemini model is missing.
+Email summaries have their own `privacy.summarize_with` and
+`privacy.summary_model` settings; Groq is supported there too. Screenshot
+vision currently supports Gemini or Ollama.
 Groq's Free plan is $0 with usage limits; its Developer plan is pay-per-token.
 The model's listed token prices apply to paid Developer usage, so stay on the
 Free plan and check your Groq billing page before upgrading.
@@ -70,7 +71,7 @@ configured key. Kerstro detects the end of the utterance after a short pause.
 The microphone remains active only while voice mode is on.
 Audio is segmented and transcribed locally in memory and is not saved; the
 recognized command is sent to the configured chat provider like typed input.
-The local `tiny.en` faster-whisper model downloads on first use.
+The configured local transcription model is loaded on first use.
 Windows SAPI is prewarmed as the default local voice; ElevenLabs is optional
 and needs `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. Voice mode requires
 a microphone and speakers. Speaking while Kerstro is talking interrupts

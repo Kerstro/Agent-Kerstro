@@ -111,7 +111,7 @@ class Runtime:
         _migrate_legacy_state(ROOT)
         load_env(ROOT / ".env")
         threading.Thread(
-            target=self._report_gemini_models,
+            target=self._check_configured_gemini_models,
             name="kerstro-gemini-model-check",
             daemon=True,
         ).start()
@@ -407,7 +407,7 @@ class Runtime:
             raise ValueError("generation.max_tool_rounds cannot be negative.")
         return config
 
-    def _report_gemini_models(self) -> None:
+    def _check_configured_gemini_models(self) -> None:
         privacy = self.config.get("privacy", {})
         configured: set[str] = set()
         if self.config["provider"]["name"] == "gemini":
@@ -422,34 +422,39 @@ class Runtime:
 
         from kerstro.brain.providers import _google_api_key
 
+        client = None
         try:
             api_key = _google_api_key()
             from google import genai
 
             client = genai.Client(api_key=api_key)
-            models = client.models.list()
-            available = {
-                str(model.name).removeprefix("models/")
-                for model in models
-                if model.name
-                and (
-                    not model.supported_actions
-                    or "generateContent" in model.supported_actions
-                )
-            }
-        except Exception as exc:
+            for model in sorted(configured):
+                try:
+                    client.models.get(model=model)
+                except Exception as exc:
+                    if getattr(exc, "code", None) == 404 or "not found" in str(exc).casefold():
+                        print(
+                            f"[Kerstro warning] Configured Gemini model '{model}' "
+                            "is not available to this API key. Check config.toml and model access."
+                        )
+                    else:
+                        print(
+                            f"[Kerstro warning] Could not verify configured Gemini "
+                            f"model '{model}'. Check the API key, network, and model access."
+                        )
+        except ProviderError as exc:
             print(
-                "[Kerstro warning] Could not check Gemini model availability: "
+                "[Kerstro warning] Gemini model availability could not be checked: "
                 f"{exc}"
             )
-            return
-
-        print("[Kerstro] Available Gemini models: " + ", ".join(sorted(available)))
-        for model in sorted(configured - available):
+        except Exception:
             print(
-                f"[Kerstro warning] Configured Gemini model '{model}' is not "
-                "available to this API key. Check config.toml and model access."
+                "[Kerstro warning] Could not verify configured Gemini models. "
+                "Check the API key, network, and model access."
             )
+        finally:
+            if client is not None:
+                client.close()
 
     def _run_specialist(
         self, specialty: str, goal: str, cancel_event: threading.Event

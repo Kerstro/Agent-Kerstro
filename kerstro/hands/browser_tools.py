@@ -299,7 +299,14 @@ class BrowserTools:
             raise BrowserToolError(
                 "No normal browser window is open. Open the user's browser first."
             )
-        window = matches[0]
+        window = next(
+            (
+                candidate
+                for candidate in matches
+                if hasattr(candidate, "is_active") and candidate.is_active()
+            ),
+            matches[0],
+        )
         window.set_focus()
         if hasattr(window, "is_active") and not window.is_active():
             raise BrowserToolError("The browser window could not be focused.")

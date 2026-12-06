@@ -1,7 +1,7 @@
-"""Start Kerstro Automatos 2.0 in text-plus-push-to-talk voice mode."""
+"""Compatibility launcher for the unified Kerstro text-and-voice app."""
 
-from runtime import run
+from main import main
 
 
 if __name__ == "__main__":
-    run(enable_voice=True)
+    main(["--voice"])

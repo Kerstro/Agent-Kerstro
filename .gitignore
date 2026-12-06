@@ -6,13 +6,12 @@ gmail_compose_token.json
 .trillion-email-recipient-cap.json
 __pycache__/
 *.py[cod]
+.pytest_cache/
 .venv/
 venv/
-.pytest_cache/
 workspace/*
 !workspace/.gitkeep
 memory.txt
-action_log.jsonl
 .trillion-heartbeat.json
 .trillion-task-state.json
 .kerstro-*
@@ -25,5 +24,3 @@ browser_profile/
 app_playbooks/
 skills/
 downloads/
-playwright-report/
-test-results/
